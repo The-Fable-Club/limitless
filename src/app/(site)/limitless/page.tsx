@@ -1,0 +1,406 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { ArrowLeft, ArrowUpRight, Mail } from "lucide-react";
+import { Ph } from "@/components/hud";
+import { getContent } from "@/lib/content";
+import { pageMeta } from "@/lib/meta";
+import { cn } from "@/lib/utils";
+
+// Limitless, the club's hackathon. The page wears Omarchy's "Ristretto" theme
+// (the rs-* colours in globals.css). Every fact here comes from the organisers
+// (December 2026); anything not yet decided is marked with <Ph />. Change it here.
+
+export const metadata: Metadata = pageMeta(
+  "Limitless",
+  "Limitless: a free 24-hour offline hackathon by The Fable Club at VIT Chennai, 7–8 January 2027. Teams of 2–4, open to students.",
+  "/limitless",
+);
+
+// Placeholder marker recoloured for the dark page.
+const dark = "border-rs-brand/70! text-rs-brand";
+
+const EVENTHUB = "https://eventhubcc.vit.ac.in/EventHub/";
+
+const tracks = [
+  { n: "01", t: "AI and agents", d: "Models that reason, use tools and act.", c: "bg-rs-brand" },
+  { n: "02", t: "Dev tools", d: "Things that make building software faster.", c: "bg-rs-cyan" },
+  { n: "03", t: "B2B", d: "Products for teams and businesses.", c: "bg-rs-yellow" },
+  { n: "04", t: "Security", d: "Finding, fixing and preventing weak spots.", c: "bg-rs-red" },
+];
+
+const criteria = [
+  { t: "Innovation", d: "How new the idea or the approach is.", c: "bg-rs-brand" },
+  { t: "Technical depth", d: "How much real engineering is behind it.", c: "bg-rs-cyan" },
+  { t: "Impact", d: "Who it helps and how much.", c: "bg-rs-yellow" },
+  { t: "Demo", d: "Whether it works, shown live.", c: "bg-rs-violet" },
+];
+
+// Phases only: times are not set yet.
+const schedule = [
+  { day: "Day 1 · Thu 7 Jan", items: ["Check-in", "Opening", "Hacking starts"] },
+  { day: "Day 2 · Fri 8 Jan", items: ["Hacking ends, submissions close", "Demos", "Results"] },
+];
+
+const sponsors = [
+  { name: "n8n", href: "https://n8n.io" },
+  { name: "ElevenLabs", href: "https://elevenlabs.io" },
+  { name: "CodeCrafters", href: "https://codecrafters.io" },
+  { name: "Interview Cake", href: "https://www.interviewcake.com" },
+];
+
+const faq: { q: string; a: ReactNode }[] = [
+  { q: "Who can take part?", a: "Students, in teams of 2 to 4." },
+  { q: "Does it cost anything?", a: "No. Entry is free." },
+  { q: "Is it online?", a: "No. It is offline: 24 hours in person at VIT Chennai, 7–8 January 2027." },
+  { q: "How do I register?", a: <>On VIT Chennai’s EventHub. An Unstop listing is not confirmed yet.</> },
+  { q: "How is judging done?", a: "Four criteria, 25 points each: innovation, technical depth, impact and the demo." },
+  { q: "What are the rules?", a: <Ph className={dark}>Rulebook to be published</Ph> },
+  { q: "What should I bring?", a: <>Your laptop and charger. <Ph className={dark}>Full list to be confirmed</Ph></> },
+  { q: "Will there be food?", a: <Ph className={dark}>To be confirmed</Ph> },
+];
+
+/* ---------- small pieces ---------- */
+
+const btn =
+  "inline-flex h-12 items-center gap-2 px-5 font-mono text-sm transition-colors duration-500 ease-flow";
+
+function Section({ id, n, label, title, children }: { id: string; n: string; label: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-6 border-b border-rs-surface-2">
+      <div className="mx-auto max-w-6xl px-6 py-16 md:px-12 md:py-24">
+        <p className="hud text-rs-muted">
+          <span className="text-rs-brand">{n}</span> / {label}
+        </p>
+        <h2 id={`${id}-h`} className="mt-3 max-w-[24ch] font-mono text-3xl leading-tight tracking-tight text-rs-text md:text-4xl">
+          {title}
+        </h2>
+        <div className="mt-10">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+// Pixel letters (5 rows), drawn as squares like Omarchy's pixel field.
+const glyphs: Record<string, string[]> = {
+  L: ["1000", "1000", "1000", "1000", "1111"],
+  I: ["111", "010", "010", "010", "111"],
+  M: ["10001", "11011", "10101", "10001", "10001"],
+  T: ["11111", "00100", "00100", "00100", "00100"],
+  E: ["1111", "1000", "1110", "1000", "1111"],
+  S: ["1111", "1000", "1111", "0001", "1111"],
+};
+
+function PixelWord({ word }: { word: string }) {
+  const cells: { x: number; y: number }[] = [];
+  let x = 0;
+  for (const ch of word) {
+    const g = glyphs[ch];
+    g.forEach((row, y) => [...row].forEach((on, i) => on === "1" && cells.push({ x: x + i, y })));
+    x += g[0].length + 1;
+  }
+  const w = x - 1;
+  return (
+    <svg viewBox={`0 0 ${w * 10} 50`} className="h-auto w-full max-w-4xl" aria-hidden>
+      {cells.map((c, i) => (
+        <rect
+          key={i}
+          x={c.x * 10 + 0.5}
+          y={c.y * 10 + 0.5}
+          width={9}
+          height={9}
+          className={(c.x + c.y) % 7 === 0 ? "fill-rs-text" : "fill-rs-brand"}
+        />
+      ))}
+    </svg>
+  );
+}
+
+// A sparse, fixed scatter of dim squares behind the hero (same on every build).
+const FIELD = { cols: 64, rows: 28 };
+const fieldCells = (() => {
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const cells: { x: number; y: number; tone: string }[] = [];
+  for (let y = 0; y < FIELD.rows; y++) {
+    for (let x = 0; x < FIELD.cols; x++) {
+      const r = rand();
+      // denser towards the bottom, like light pooling on the floor
+      const p = 0.02 + (y / FIELD.rows) * 0.16;
+      if (r < p) cells.push({ x, y, tone: r < p * 0.08 ? "fill-rs-brand" : r < p * 0.35 ? "fill-rs-mid" : "fill-rs-dim" });
+    }
+  }
+  return cells;
+})();
+
+function PixelField() {
+  const { cols, rows } = FIELD;
+  const cells = fieldCells;
+  return (
+    <svg
+      viewBox={`0 0 ${cols * 10} ${rows * 10}`}
+      preserveAspectRatio="xMidYMax slice"
+      className="pointer-events-none absolute inset-0 size-full opacity-45 [mask-image:linear-gradient(to_right,transparent_5%,black_75%)]"
+      aria-hidden
+    >
+      {cells.map((c, i) => (
+        <rect key={i} x={c.x * 10 + 1} y={c.y * 10 + 1} width={8} height={8} className={c.tone} />
+      ))}
+    </svg>
+  );
+}
+
+/* ---------- page ---------- */
+
+export default async function LimitlessPage() {
+  const { club } = await getContent();
+  const linkedin = club.socials.find((s) => s.label === "LinkedIn");
+
+  const info: [string, ReactNode][] = [
+    ["name", "Limitless"],
+    ["format", "Hackathon · 24 hours · offline"],
+    ["dates", "7–8 January 2027"],
+    ["venue", <>VIT Chennai · <Ph className={dark}>Building / hall to be confirmed</Ph></>],
+    ["teams", "2 to 4 people"],
+    ["open to", "Students"],
+    ["entry", "Free"],
+    ["organiser", club.name],
+  ];
+
+  // The site-wide `* { border-color: var(--border) }` rule beats colour utilities, so the wrapper sets the variable.
+  return (
+    <div className="bg-rs-bg text-rs-text [--border:var(--color-rs-surface-2)] selection:bg-[#403e41] selection:text-rs-text">
+      {/* ---------- hero ---------- */}
+      <header className="relative overflow-hidden border-b border-rs-surface-2 bg-rs-field">
+        <PixelField />
+        <div className="relative mx-auto flex min-h-[88svh] max-w-6xl flex-col px-6 py-8 md:px-12 md:py-10">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
+            <Link
+              href="/"
+              className="inline-flex h-9 items-center gap-1.5 border border-rs-line! px-3 font-mono transition-colors duration-500 ease-flow hover:border-rs-brand! hover:bg-rs-brand hover:text-rs-brand-ink"
+            >
+              <ArrowLeft className="size-4" aria-hidden /> Home
+            </Link>
+            <span aria-hidden className="text-rs-line">/</span>
+            <span aria-current="page" className="hud text-rs-muted">Limitless</span>
+          </nav>
+
+          <div className="mt-auto pt-16">
+            <p className="hud flex items-center gap-2 text-rs-brand">
+              <span className="size-2 animate-pulse bg-rs-brand" aria-hidden />
+              {club.name} presents · 7–8 Jan 2027
+            </p>
+            <h1 className="mt-6">
+              <span className="sr-only">Limitless</span>
+              <PixelWord word="LIMITLESS" />
+            </h1>
+            <p className="mt-8 max-w-[34ch] font-mono text-xl leading-snug md:text-2xl">
+              A free 24-hour offline hackathon.
+            </p>
+
+            <dl className="mt-8 grid max-w-3xl grid-cols-2 border-l border-t border-rs-surface-2 font-mono text-sm md:grid-cols-4">
+              {[
+                ["When", "7–8 Jan 2027"],
+                ["Where", "VIT Chennai"],
+                ["Teams", "2–4 people"],
+                ["Entry", "Free"],
+              ].map(([k, v]) => (
+                <div key={k} className="border-b border-r border-rs-surface-2 bg-rs-bg/70 px-4 py-3">
+                  <dt className="hud text-rs-muted">{k}</dt>
+                  <dd className="mt-1">{v}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <a href={EVENTHUB} target="_blank" rel="noopener noreferrer" className={cn(btn, "bg-rs-brand text-rs-brand-ink hover:bg-rs-text")}>
+                Register on EventHub <ArrowUpRight className="size-4" aria-hidden />
+              </a>
+              <a href="#about" className={cn(btn, "border border-rs-line! hover:border-rs-text!")}>
+                Read the details
+              </a>
+              <span className="hud text-rs-muted">Unstop: not confirmed yet</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* ---------- about ---------- */}
+      <Section id="about" n="01" label="About" title="Twenty-four hours to build something that works.">
+        <div className="grid gap-10 md:grid-cols-[1fr_1.2fr]">
+          <p className="max-w-[46ch] text-lg leading-relaxed text-rs-muted">
+            Limitless is a free, in-person hackathon run by {club.name} at VIT Chennai. Form a team of two to four, pick a
+            track, and build for 24 hours straight. At the end, every team shows what they made.
+          </p>
+          <div className="border border-rs-surface-2 bg-rs-deep font-mono text-sm">
+            <div className="flex items-center gap-1.5 border-b border-rs-surface-2 px-4 py-2.5">
+              <span className="size-2.5 bg-rs-red" aria-hidden />
+              <span className="size-2.5 bg-rs-yellow" aria-hidden />
+              <span className="size-2.5 bg-rs-green" aria-hidden />
+              <span className="hud ml-3 text-rs-muted">limitless --info</span>
+            </div>
+            <dl className="space-y-2 p-5">
+              {info.map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[7.5rem_1fr] gap-3">
+                  <dt className="text-rs-cyan">{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </Section>
+
+      {/* ---------- tracks ---------- */}
+      <Section id="tracks" n="02" label="Tracks" title="Pick a track.">
+        <ul className="grid gap-px bg-rs-surface-2 sm:grid-cols-2 lg:grid-cols-4">
+          {tracks.map((t) => (
+            <li key={t.n} className="group relative bg-rs-bg p-6 transition-colors duration-500 ease-flow hover:bg-rs-surface">
+              <span className={cn("absolute left-0 top-0 h-1 w-10 transition-[width] duration-500 ease-flow group-hover:w-full", t.c)} aria-hidden />
+              <span className="hud text-rs-muted">{t.n}</span>
+              <h3 className="mt-6 font-mono text-xl">{t.t}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-rs-muted">{t.d}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      {/* ---------- schedule ---------- */}
+      <Section id="schedule" n="03" label="Schedule" title="From check-in to results.">
+        <div className="grid gap-10 md:grid-cols-2">
+          {schedule.map((d) => (
+            <div key={d.day}>
+              <h3 className="hud text-rs-brand">{d.day}</h3>
+              <ol className="mt-4 border-l border-rs-line!">
+                {d.items.map((it) => (
+                  <li key={it} className="relative py-3 pl-6">
+                    <span className="absolute -left-[5px] top-[1.15rem] size-[9px] bg-rs-brand" aria-hidden />
+                    <span className="font-mono">{it}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+        <p className="mt-8">
+          <Ph className={dark}>Times to be confirmed</Ph>
+        </p>
+      </Section>
+
+      {/* ---------- judging ---------- */}
+      <Section id="judging" n="04" label="Judging" title="Four criteria. 25 points each.">
+        <ul className="divide-y divide-rs-surface-2 border-y border-rs-surface-2">
+          {criteria.map((c) => (
+            <li key={c.t} className="grid items-center gap-3 py-5 md:grid-cols-[14rem_1fr_9rem]">
+              <h3 className="font-mono text-lg">{c.t}</h3>
+              <p className="text-sm text-rs-muted">{c.d}</p>
+              <div className="flex items-center gap-3">
+                <span className="relative h-2 flex-1 bg-rs-surface-2" aria-hidden>
+                  <span className={cn("absolute inset-y-0 left-0 w-1/4", c.c)} />
+                </span>
+                <span className="font-mono text-sm tabular-nums">25 pts</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-right font-mono text-sm text-rs-muted">Total: 100 points</p>
+      </Section>
+
+      {/* ---------- prizes ---------- */}
+      <Section id="prizes" n="05" label="Prizes" title="Prizes.">
+        <div className="grid gap-px bg-rs-surface-2 md:grid-cols-2">
+          <div className="bg-rs-bg p-6">
+            <h3 className="hud text-rs-muted">Prize pool</h3>
+            <p className="mt-4">
+              <Ph className={dark}>To be announced</Ph>
+            </p>
+          </div>
+          <div className="bg-rs-bg p-6">
+            <h3 className="hud text-rs-muted">Sponsor prizes</h3>
+            <p className="mt-4">
+              <Ph className={dark}>To be announced</Ph>
+            </p>
+          </div>
+        </div>
+      </Section>
+
+      {/* ---------- sponsors ---------- */}
+      <Section id="sponsors" n="06" label="Sponsors" title="Backed by.">
+        <ul className="grid grid-cols-2 gap-px bg-rs-surface-2 md:grid-cols-4">
+          {sponsors.map((s) => (
+            <li key={s.name}>
+              <a
+                href={s.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex h-32 items-center justify-center gap-1.5 bg-rs-bg font-mono text-xl transition-colors duration-500 ease-flow hover:bg-rs-surface hover:text-rs-brand md:text-2xl"
+              >
+                {s.name}
+                <ArrowUpRight className="size-4 opacity-0 transition-opacity duration-500 ease-flow group-hover:opacity-100" aria-hidden />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      {/* ---------- faq ---------- */}
+      <Section id="faq" n="07" label="FAQ" title="Questions.">
+        <div className="divide-y divide-rs-surface-2 border-y border-rs-surface-2">
+          {faq.map((f) => (
+            <details key={f.q} className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 font-mono text-lg transition-colors duration-500 ease-flow hover:text-rs-brand [&::-webkit-details-marker]:hidden">
+                {f.q}
+                <span aria-hidden className="text-rs-brand transition-transform duration-500 ease-flow group-open:rotate-45">+</span>
+              </summary>
+              <div className="pb-6 pr-10 leading-relaxed text-rs-muted">{f.a}</div>
+            </details>
+          ))}
+        </div>
+      </Section>
+
+      {/* ---------- contact + register ---------- */}
+      <section id="register" aria-labelledby="register-h" className="bg-rs-deep">
+        <div className="mx-auto grid max-w-6xl gap-12 px-6 py-16 md:grid-cols-[1.3fr_1fr] md:px-12 md:py-24">
+          <div>
+            <p className="hud text-rs-muted">
+              <span className="text-rs-brand">08</span> / Register
+            </p>
+            <h2 id="register-h" className="mt-3 max-w-[18ch] font-mono text-3xl leading-tight tracking-tight md:text-5xl">
+              Bring a team. Build without limits.
+            </h2>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <a href={EVENTHUB} target="_blank" rel="noopener noreferrer" className={cn(btn, "bg-rs-brand text-rs-brand-ink hover:bg-rs-text")}>
+                Register on EventHub <ArrowUpRight className="size-4" aria-hidden />
+              </a>
+              <span className="hud text-rs-muted">Unstop: not confirmed yet</span>
+            </div>
+          </div>
+          <div className="border border-rs-surface-2 p-6">
+            <h3 className="hud text-rs-muted">Organiser</h3>
+            <p className="mt-3 font-mono text-lg">{club.name}</p>
+            <p className="mt-4">
+              <Ph className={dark}>Organiser name, role</Ph>
+            </p>
+            <ul className="mt-6 space-y-2 font-mono text-sm">
+              <li>
+                <a href={`mailto:${club.contactEmail}`} className="inline-flex items-center gap-2 hover:text-rs-brand">
+                  <Mail className="size-4" aria-hidden /> {club.contactEmail}
+                </a>
+              </li>
+              {linkedin && (
+                <li>
+                  <a href={linkedin.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-rs-brand">
+                    <ArrowUpRight className="size-4" aria-hidden /> {club.name} on LinkedIn
+                  </a>
+                </li>
+              )}
+              <li>
+                <Ph className={dark}>Organiser’s LinkedIn</Ph>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
