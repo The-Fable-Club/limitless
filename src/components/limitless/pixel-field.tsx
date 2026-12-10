@@ -8,7 +8,8 @@ import { BANDS, bandForRow, layout, type Cell } from "./wordmark";
 //  - on load the letters flicker through random patches, then settle into their
 //    light-to-dark bands one by one, each with a quick downward wipe;
 //  - afterwards a small glitch hits a random letter every few seconds;
-//  - field squares fade in from the edges and some keep twinkling;
+//  - field squares fade in from the edges and form pixel hills whose edges drift and
+//    shimmer on their own, with sparks rising from the bottom;
 //  - squares light up around the pointer and a square ripple runs out from a click.
 // The grid is sized from the wordmark stand-in ([data-wordmark] in the hero), so the
 // canvas letters land exactly where the stand-in was; it is hidden once painted.
@@ -25,8 +26,17 @@ const hash = (x: number, y: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// smooth value noise in [0, 1)
+const noise = (x: number, y: number) => {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const fx = x - xi, fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
 
 type Ripple = { x: number; y: number; t: number };
+type Spark = { i: number; j: number; v: number; t: number };
 type Glitch = { letter: number; kind: "shift" | "sweep" | "box"; t: number; dur: number; r0: number; h: number; dx: number };
 
 export function PixelField() {
@@ -46,6 +56,7 @@ export function PixelField() {
     let gw = 0, gh = 0, gx0 = 0, gy0 = 0;
     const pointer = { x: -1e4, y: -1e4, inside: false };
     const ripples: Ripple[] = [];
+    const sparks: Spark[] = [];
     let glitch: Glitch | null = null;
     let nextGlitch = 0;
     let raf = 0;
@@ -147,30 +158,62 @@ export function PixelField() {
             ctx.globalAlpha = 1;
             if (e > 0.4) continue;
           }
-          // sparse squares, thicker towards the bottom corners and the sides
-          const xn = Math.abs(x / w - 0.5) * 2;
-          let p = 0.004 + 0.3 * yn ** 6 * (0.25 + xn) + 0.1 * xn ** 9;
-          if (xn < 0.6 && yn > 0.15 && yn < 0.82) p *= 0.15;
+          // a living terrain: pixel hills rise from the bottom and the sides, and their
+          // drifting, noisy edges keep switching squares on and off even when nothing moves
+          const xs = x / w;
+          const xn = Math.abs(xs - 0.5) * 2;
+          const horizon =
+            0.72 + 0.07 * Math.sin(xs * 5.2 + t * 0.00042) + 0.045 * Math.sin(xs * 12.7 - t * 0.0007) - 0.22 * xn ** 3;
+          let score = (yn - horizon) * 3.2 + 0.55 * xn ** 7;
+          score += (noise(i * 0.32 + t * 0.00055, j * 0.32 - t * 0.0003) - 0.5) * 0.9;
+          if (xn < 0.5 && yn < 0.82) score -= 0.35; // keep the text clear
           const r = hash(i, j);
-          if (r >= p) continue;
+          if (score < 0.28 + r * 0.6) {
+            // the odd loose square above the hills, blinking slowly
+            if (r > 0.006) continue;
+            const k = Math.sin(t / (1100 + hash(j, i) * 5000) + r * 900);
+            if (k < 0) continue;
+            ctx.globalAlpha = k;
+            ctx.fillStyle = FIELD[1];
+            ctx.fillRect(x, y, s, s);
+            ctx.globalAlpha = 1;
+            continue;
+          }
           // fade in from the edges on load
           const appear = clamp((age - (1 - xn) * 500 - hash(j, i) * 900) / 400);
           if (appear <= 0) continue;
-          let tone = r < p * 0.08 ? 3 : r < p * 0.3 ? 2 : r < p * 0.75 ? 1 : 0;
-          let a = 1;
-          const tw = hash(j + 11, i);
-          if (tw < 0.22) {
-            // twinklers come and go
-            const k = Math.sin(t / (900 + tw * 7000) + tw * 50);
-            if (k < -0.35) continue;
-            a = clamp(0.4 + k);
-            if (k > 0.9) tone = Math.min(3, tone + 1);
-          }
-          ctx.globalAlpha = a * appear;
+          const deep = score - (0.28 + r * 0.6);
+          let tone = deep > 1.4 ? 2 : deep > 0.45 ? 1 : 0;
+          if (hash(i + Math.floor(t / 1400 + r * 7), j) < 0.012) tone = hash(j, i) < 0.5 ? 3 : 2; // brief bright flecks
+          ctx.globalAlpha = appear * (deep < 0.12 ? 0.35 + deep * 5 : 1);
           ctx.fillStyle = FIELD[tone];
           ctx.fillRect(x, y, s, s);
           ctx.globalAlpha = 1;
         }
+      }
+
+      // ---- sparks: a few squares rising from the bottom, fading as they climb ----
+      if (sparks.length < 7 && Math.random() < 0.04) {
+        const i = Math.floor(Math.random() * gw);
+        const xn = Math.abs(cellX(i) / w - 0.5) * 2;
+        if (xn > 0.35 || Math.random() < 0.3) sparks.push({ i, j: gh - 1 + Math.random() * 2, v: 0.004 + Math.random() * 0.005, t });
+      }
+      for (let k = sparks.length - 1; k >= 0; k--) {
+        const sp = sparks[k];
+        const life = (t - sp.t) * sp.v;
+        if (life > 12) {
+          sparks.splice(k, 1);
+          continue;
+        }
+        const j = Math.round(sp.j - life);
+        const x = cellX(sp.i);
+        const y = cellY(j);
+        if (y + s < 0) continue;
+        if (x + s > box.l && x < box.r && y + s > box.t && y < box.b) continue;
+        ctx.globalAlpha = clamp(1 - life / 12) * clamp(life * 2);
+        ctx.fillStyle = life < 4 ? HOVER : FIELD[3];
+        ctx.fillRect(x, y, s, s);
+        ctx.globalAlpha = 1;
       }
 
       // ---- ripples ----
