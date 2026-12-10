@@ -8,12 +8,13 @@ import { pageMeta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
 // Limitless, the club's hackathon. The page wears Omarchy's "Ristretto" theme
-// (the rs-* colours in globals.css). Every fact here comes from the organisers
-// (December 2026); anything not yet decided is marked with <Ph />. Change it here.
+// (the rs-* colours in globals.css). Every fact here comes from the organisers and
+// the official poster (December 2026); anything not yet decided is marked with <Ph />.
+// Change it here.
 
 export const metadata: Metadata = pageMeta(
   "Limitless",
-  "Limitless: a free 24-hour offline hackathon by The Fable Club at VIT Chennai, 7–8 January 2027. Teams of 2–4, open to students.",
+  "Limitless: bound by concept, unbound by imagination. A free 24-hour open innovation AI hackathon by The Fable Club at Kamaraj Auditorium, VIT Chennai, 7–8 January 2027. Teams of 2–4.",
   "/limitless",
 );
 
@@ -21,6 +22,32 @@ export const metadata: Metadata = pageMeta(
 const dark = "border-rs-brand/70! text-rs-brand";
 
 const EVENTHUB = "https://eventhubcc.vit.ac.in/EventHub/";
+const VENUE = "Kamaraj Auditorium";
+
+// Rewards: value per member, as on the poster.
+const rewards = [
+  { t: "Winning team", d: "ElevenLabs Pro (3 months), CodeCrafters VIP (2 years), ₹10,000 cash prize for the full team", v: "₹94,600", c: "bg-rs-brand" },
+  { t: "Runner-up team", d: "CodeCrafters VIP (1 year), ₹5,000 cash prize for the full team", v: "₹33,480", c: "bg-rs-cyan" },
+  { t: "Third team", d: "CodeCrafters VIP (6 months)", v: "₹16,740", c: "bg-rs-yellow" },
+  { t: "Special: best team using ElevenLabs", d: "ElevenLabs Scale (3 months)", v: "₹83,490", c: "bg-rs-violet" },
+];
+
+// Given just for registering (value per member).
+const perks = [
+  { t: "First 50 registrations", d: "ElevenLabs Creator (1 month), n8n Pro (1 month), Interview Cake (1 course)", v: "₹13,940" },
+  { t: "First 250 registrations", d: "ElevenLabs Creator (1 month), n8n Pro (1 month)", v: "₹9,290" },
+  { t: "Every registration", d: "ElevenLabs Creator (1 month)", v: "₹2,050" },
+];
+
+const internships = ["Shiv NxtGen Technologies", "8Queens"];
+
+const coordinators = {
+  students: [
+    { name: "Shree Devi S", phone: "9043057348" },
+    { name: "S Tharun Parykshyt", phone: "7550172072" },
+  ],
+  faculty: ["Dr. J. Omana", "Dr. Jeipratha PN"],
+};
 
 const tracks = [
   { n: "01", t: "AI and agents", d: "Models that reason, use tools and act.", c: "bg-rs-brand" },
@@ -51,8 +78,11 @@ const sponsors = [
 
 const faq: { q: string; a: ReactNode }[] = [
   { q: "Who can take part?", a: "Students, in teams of 2 to 4." },
+  { q: "Who do I contact?", a: "The student coordinators, Shree Devi S (9043057348) and S Tharun Parykshyt (7550172072)." },
   { q: "Does it cost anything?", a: "No. Entry is free." },
-  { q: "Is it online?", a: "No. It is offline: 24 hours in person at VIT Chennai, 7–8 January 2027." },
+  { q: "Is it online?", a: `No. It is offline: 24 hours in person at ${VENUE}, VIT Chennai, 7–8 January 2027.` },
+  { q: "Do I get anything just for registering?", a: "Yes. Every registration gets ElevenLabs Creator for a month. The first 250 also get n8n Pro for a month, and the first 50 also get an Interview Cake course." },
+  { q: "What can I build?", a: "Anything: it is an open innovation AI hackathon. The tracks are there to help you pick a direction." },
   { q: "How do I register?", a: <>On VIT Chennai’s EventHub. An Unstop listing is not confirmed yet.</> },
   { q: "How is judging done?", a: "Four criteria, 25 points each: innovation, technical depth, impact and the demo." },
   { q: "What are the rules?", a: <Ph className={dark}>Rulebook to be published</Ph> },
@@ -91,26 +121,29 @@ const glyphs: Record<string, string[]> = {
   S: ["1111", "1000", "1111", "0001", "1111"],
 };
 
-function PixelWord({ word }: { word: string }) {
+// Row colours top to bottom, light to dark like the poster's lettering.
+const bands = ["#f2cbc0", "#e9a690", "#df8366", "#9a5440", "#5a3328"];
+
+function PixelWord({ lines }: { lines: string[] }) {
   const cells: { x: number; y: number }[] = [];
-  let x = 0;
-  for (const ch of word) {
-    const g = glyphs[ch];
-    g.forEach((row, y) => [...row].forEach((on, i) => on === "1" && cells.push({ x: x + i, y })));
-    x += g[0].length + 1;
-  }
-  const w = x - 1;
+  let w = 0;
+  lines.forEach((word, line) => {
+    let x = 0;
+    for (const ch of word) {
+      const g = glyphs[ch];
+      g.forEach((row, y) => [...row].forEach((on, i) => on === "1" && cells.push({ x: x + i, y: line * 6 + y })));
+      x += g[0].length + 1;
+    }
+    w = Math.max(w, x - 1);
+  });
+  const h = lines.length * 6 - 1;
   return (
-    <svg viewBox={`0 0 ${w * 10} 50`} className="h-auto w-full max-w-4xl" aria-hidden>
+    <svg viewBox={`0 0 ${w * 10 + 4} ${h * 10 + 4}`} className="h-auto w-full max-w-2xl" aria-hidden>
       {cells.map((c, i) => (
-        <rect
-          key={i}
-          x={c.x * 10 + 0.5}
-          y={c.y * 10 + 0.5}
-          width={9}
-          height={9}
-          className={(c.x + c.y) % 7 === 0 ? "fill-rs-text" : "fill-rs-brand"}
-        />
+        <rect key={`s${i}`} x={c.x * 10 + 4} y={c.y * 10 + 4} width={10} height={10} fill="#2a1612" />
+      ))}
+      {cells.map((c, i) => (
+        <rect key={i} x={c.x * 10} y={c.y * 10} width={10} height={10} fill={bands[c.y % 6]} />
       ))}
     </svg>
   );
@@ -160,11 +193,12 @@ export default async function LimitlessPage() {
     ["name", "Limitless"],
     ["format", "Hackathon · 24 hours · offline"],
     ["dates", "7–8 January 2027"],
-    ["venue", <>VIT Chennai · <Ph className={dark}>Building / hall to be confirmed</Ph></>],
+    ["venue", `${VENUE}, VIT Chennai`],
     ["teams", "2 to 4 people"],
     ["open to", "Students"],
     ["entry", "Free"],
     ["organiser", club.name],
+    ["with", `${club.office}, ${club.institution}`],
   ];
 
   // The site-wide `* { border-color: var(--border) }` rule beats colour utilities, so the wrapper sets the variable.
@@ -192,16 +226,19 @@ export default async function LimitlessPage() {
             </p>
             <h1 className="mt-6">
               <span className="sr-only">Limitless</span>
-              <PixelWord word="LIMITLESS" />
+              <PixelWord lines={["LIMIT", "LESS"]} />
             </h1>
-            <p className="mt-8 max-w-[34ch] font-mono text-xl leading-snug md:text-2xl">
-              A free 24-hour offline hackathon.
+            <p className="mt-8 font-mono text-2xl leading-snug md:text-3xl">
+              Bound by concept. <span className="text-rs-brand">Unbound by imagination.</span>
+            </p>
+            <p className="mt-3 max-w-[48ch] font-mono text-rs-muted md:text-lg">
+              A free 24-hour offline, open innovation AI hackathon.
             </p>
 
             <dl className="mt-8 grid max-w-3xl grid-cols-2 border-l border-t border-rs-surface-2 font-mono text-sm md:grid-cols-4">
               {[
                 ["When", "7–8 Jan 2027"],
-                ["Where", "VIT Chennai"],
+                ["Where", VENUE],
                 ["Teams", "2–4 people"],
                 ["Entry", "Free"],
               ].map(([k, v]) => (
@@ -307,19 +344,40 @@ export default async function LimitlessPage() {
       </Section>
 
       {/* ---------- prizes ---------- */}
-      <Section id="prizes" n="05" label="Prizes" title="Prizes.">
-        <div className="grid gap-px bg-rs-surface-2 md:grid-cols-2">
-          <div className="bg-rs-bg p-6">
-            <h3 className="hud text-rs-muted">Prize pool</h3>
-            <p className="mt-4">
-              <Ph className={dark}>To be announced</Ph>
-            </p>
+      <Section id="prizes" n="05" label="Rewards" title="Rewards. Value per member.">
+        <ul className="divide-y divide-rs-surface-2 border-y border-rs-surface-2">
+          {rewards.map((r) => (
+            <li key={r.t} className="relative grid items-center gap-2 py-6 pl-5 md:grid-cols-[16rem_1fr_9rem] md:gap-6">
+              <span className={cn("absolute inset-y-6 left-0 w-1", r.c)} aria-hidden />
+              <h3 className="font-mono text-lg">{r.t}</h3>
+              <p className="font-mono text-sm leading-relaxed text-rs-muted">{r.d}</p>
+              <p className="font-mono text-2xl tabular-nums text-rs-brand md:text-right">{r.v}</p>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-14 grid gap-px bg-rs-surface-2 md:grid-cols-[1.6fr_1fr]">
+          <div className="bg-rs-bg p-6 md:p-8">
+            <h3 className="hud text-rs-brand">## Registration benefits</h3>
+            <ul className="mt-6 space-y-6">
+              {perks.map((k) => (
+                <li key={k.t}>
+                  <div className="flex items-baseline justify-between gap-4 font-mono">
+                    <span>{k.t}</span>
+                    <span className="tabular-nums text-rs-brand">{k.v}</span>
+                  </div>
+                  <p className="mt-1 font-mono text-sm text-rs-muted">{k.d}</p>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="bg-rs-bg p-6">
-            <h3 className="hud text-rs-muted">Sponsor prizes</h3>
-            <p className="mt-4">
-              <Ph className={dark}>To be announced</Ph>
-            </p>
+          <div className="bg-rs-bg p-6 md:p-8">
+            <h3 className="hud text-rs-brand">## Internship opportunities</h3>
+            <ul className="mt-6 space-y-3 font-mono text-lg">
+              {internships.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
           </div>
         </div>
       </Section>
@@ -375,13 +433,25 @@ export default async function LimitlessPage() {
               <span className="hud text-rs-muted">Unstop: not confirmed yet</span>
             </div>
           </div>
-          <div className="border border-rs-surface-2 p-6">
-            <h3 className="hud text-rs-muted">Organiser</h3>
-            <p className="mt-3 font-mono text-lg">{club.name}</p>
-            <p className="mt-4">
-              <Ph className={dark}>Organiser name, role</Ph>
-            </p>
-            <ul className="mt-6 space-y-2 font-mono text-sm">
+          <div className="border border-rs-surface-2 p-6 font-mono">
+            <h3 className="hud text-rs-brand">## Students</h3>
+            <ul className="mt-3 space-y-3">
+              {coordinators.students.map((c) => (
+                <li key={c.name}>
+                  <p>{c.name}</p>
+                  <a href={`tel:+91${c.phone}`} className="text-sm text-rs-muted hover:text-rs-brand">
+                    {c.phone}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <h3 className="hud mt-6 text-rs-brand">## Faculty</h3>
+            <ul className="mt-3 space-y-1">
+              {coordinators.faculty.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+            <ul className="mt-6 space-y-2 border-t border-rs-surface-2 pt-5 text-sm">
               <li>
                 <a href={`mailto:${club.contactEmail}`} className="inline-flex items-center gap-2 hover:text-rs-brand">
                   <Mail className="size-4" aria-hidden /> {club.contactEmail}
@@ -394,9 +464,6 @@ export default async function LimitlessPage() {
                   </a>
                 </li>
               )}
-              <li>
-                <Ph className={dark}>Organiser’s LinkedIn</Ph>
-              </li>
             </ul>
           </div>
         </div>
