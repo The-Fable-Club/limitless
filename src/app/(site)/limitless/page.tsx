@@ -2,24 +2,19 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Mail } from "lucide-react";
-import { Ph } from "@/components/hud";
 import { getContent } from "@/lib/content";
 import { pageMeta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
 // Limitless, the club's hackathon. The page wears Omarchy's "Ristretto" theme
 // (the rs-* colours in globals.css). Every fact here comes from the organisers and
-// the official poster (December 2026); anything not yet decided is marked with <Ph />.
-// Change it here.
+// the official poster (December 2026); the schedule times are a general plan. Change it here.
 
 export const metadata: Metadata = pageMeta(
   "Limitless",
   "Limitless: bound by concept, unbound by imagination. A free 24-hour open innovation AI hackathon by The Fable Club at Kamaraj Auditorium, VIT Chennai, 7–8 January 2027. Teams of 2–4.",
   "/limitless",
 );
-
-// Placeholder marker recoloured for the dark page.
-const dark = "border-rs-brand/70! text-rs-brand";
 
 const EVENTHUB = "https://eventhubcc.vit.ac.in/EventHub/";
 const VENUE = "Kamaraj Auditorium";
@@ -63,10 +58,35 @@ const criteria = [
   { t: "Demo", d: "Whether it works, shown live.", c: "bg-rs-violet" },
 ];
 
-// Phases only: times are not set yet.
+// Times are a general plan; teams get the final schedule at check-in.
 const schedule = [
-  { day: "Day 1 · Thu 7 Jan", items: ["Check-in", "Opening", "Hacking starts"] },
-  { day: "Day 2 · Fri 8 Jan", items: ["Hacking ends, submissions close", "Demos", "Results"] },
+  {
+    day: "Day 1 · Thu 7 Jan",
+    items: [
+      ["08:30", "Check-in"],
+      ["09:30", "Opening and briefing"],
+      ["10:00", "Hacking starts"],
+      ["18:00", "Checkpoint: progress review"],
+    ],
+  },
+  {
+    day: "Day 2 · Fri 8 Jan",
+    items: [
+      ["00:00", "Midnight checkpoint"],
+      ["10:00", "Hacking ends, submissions close"],
+      ["10:30", "Demos to the judges"],
+      ["13:00", "Results and closing"],
+    ],
+  },
+];
+
+const rules = [
+  "Teams of 2 to 4. Every member registers and is present at the venue.",
+  "Build everything during the 24 hours. Open-source libraries, APIs and AI tools are fine; projects made before the event are not.",
+  "Submit before hacking ends: a code repository link and a short description.",
+  "Every team demos live to the judges, who score innovation, technical depth, impact and the demo, 25 points each.",
+  "Be respectful to everyone and follow VIT Chennai’s code of conduct.",
+  "The organisers’ and judges’ decisions are final.",
 ];
 
 const sponsors = [
@@ -85,9 +105,18 @@ const faq: { q: string; a: ReactNode }[] = [
   { q: "What can I build?", a: "Anything: it is an open innovation AI hackathon. The tracks are there to help you pick a direction." },
   { q: "How do I register?", a: <>On VIT Chennai’s EventHub. An Unstop listing is not confirmed yet.</> },
   { q: "How is judging done?", a: "Four criteria, 25 points each: innovation, technical depth, impact and the demo." },
-  { q: "What are the rules?", a: <Ph className={dark}>Rulebook to be published</Ph> },
-  { q: "What should I bring?", a: <>Your laptop and charger. <Ph className={dark}>Full list to be confirmed</Ph></> },
-  { q: "Will there be food?", a: <Ph className={dark}>To be confirmed</Ph> },
+  {
+    q: "What are the rules?",
+    a: (
+      <ul className="list-disc space-y-1.5 pl-5">
+        {rules.map((x) => (
+          <li key={x}>{x}</li>
+        ))}
+      </ul>
+    ),
+  },
+  { q: "What should I bring?", a: "Your laptop and charger, an extension board, your college ID card, a water bottle, any hardware your project needs, and your own food and snacks." },
+  { q: "Will there be food?", a: "No, food will not be provided. Plan your meals and bring your own snacks and water." },
 ];
 
 /* ---------- small pieces ---------- */
@@ -309,9 +338,10 @@ export default async function LimitlessPage() {
             <div key={d.day}>
               <h3 className="hud text-rs-brand">{d.day}</h3>
               <ol className="mt-4 border-l border-rs-line!">
-                {d.items.map((it) => (
-                  <li key={it} className="relative py-3 pl-6">
+                {d.items.map(([time, it]) => (
+                  <li key={it} className="relative grid grid-cols-[4rem_1fr] gap-3 py-3 pl-6">
                     <span className="absolute -left-[5px] top-[1.15rem] size-[9px] bg-rs-brand" aria-hidden />
+                    <span className="font-mono tabular-nums text-rs-brand">{time}</span>
                     <span className="font-mono">{it}</span>
                   </li>
                 ))}
@@ -320,7 +350,7 @@ export default async function LimitlessPage() {
           ))}
         </div>
         <p className="mt-8">
-          <Ph className={dark}>Times to be confirmed</Ph>
+          <span className="hud text-rs-muted">Times may shift slightly. Registered teams get the final schedule at check-in.</span>
         </p>
       </Section>
 
