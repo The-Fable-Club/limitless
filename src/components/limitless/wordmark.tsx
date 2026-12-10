@@ -1,52 +1,65 @@
-// The LIMITLESS pixel wordmark: 10 rows tall, 2-cell strokes, shaded in bands from
-// light (top) to dark (bottom). The hero canvas paints it onto its pixel grid; the SVG
-// below is the server-rendered stand-in shown until the canvas has painted.
+// The LIMITLESS pixel wordmark, drawn the way omarchy.org draws its own: tall letters
+// (16 cells) with 3-cell strokes and stepped corners, shaded in bands from light at the
+// top to dark at the bottom. The hero canvas paints and animates it on its pixel grid;
+// the SVG below is the server-rendered stand-in shown until the canvas has painted.
 
 const glyphs: Record<string, string[]> = {
-  L: ["11.....", "11.....", "11.....", "11.....", "11.....", "11.....", "11.....", "11.....", "1111111", "1111111"],
-  I: ["111111", "111111", "..11..", "..11..", "..11..", "..11..", "..11..", "..11..", "111111", "111111"],
-  M: [
-    "11......11",
-    "111....111",
-    "1111..1111",
-    "11.1111.11",
-    "11..11..11",
-    "11......11",
-    "11......11",
-    "11......11",
-    "11......11",
-    "11......11",
+  L: [
+    "###....", "###....", "###....", "###....", "###....", "###....", "###....", "###....",
+    "###....", "###....", "###....", "###....", "###....", "###....", "#######", ".######",
   ],
-  T: ["11111111", "11111111", "...11...", "...11...", "...11...", "...11...", "...11...", "...11...", "...11...", "...11..."],
-  E: ["1111111", "1111111", "11.....", "11.....", "111111.", "111111.", "11.....", "11.....", "1111111", "1111111"],
-  S: [".111111", "1111111", "11.....", "11.....", "111111.", ".111111", ".....11", ".....11", "1111111", "111111."],
+  I: [
+    ".#####.", "#######", "..###..", "..###..", "..###..", "..###..", "..###..", "..###..",
+    "..###..", "..###..", "..###..", "..###..", "..###..", "..###..", "#######", ".#####.",
+  ],
+  M: [
+    ".###########.", "#############", "#############", "###..###..###", "###..###..###", "###..###..###",
+    "###..###..###", "###..###..###", "###..###..###", "###..###..###", "###..###..###", "###..###..###",
+    "###..###..###", "###..###..###", "###..###..###", "###..###..###",
+  ],
+  T: [
+    "#########", "#########", "...###...", "...###...", "...###...", "...###...", "...###...", "...###...",
+    "...###...", "...###...", "...###...", "...###...", "...###...", "...###...", "...###...", "...###...",
+  ],
+  E: [
+    ".######", "#######", "###....", "###....", "###....", "###....", "###....", "######.",
+    "######.", "###....", "###....", "###....", "###....", "###....", "#######", ".######",
+  ],
+  S: [
+    ".######", "#######", "###....", "###....", "###....", "###....", "###....", "######.",
+    ".######", "....###", "....###", "....###", "....###", "....###", "#######", "######.",
+  ],
 };
 
-export const ROWS = 10;
-/** Band colours, top to bottom (Ristretto field: crest, hover, lit, mid, dim). */
-export const BANDS = ["#fad4c9", "#f7af9b", "#f38d70", "#a05f4d", "#5a3830"];
-export const bandOf = (row: number) => BANDS[Math.min(BANDS.length - 1, Math.floor((row % (ROWS + 1)) / 2))];
+export const ROWS = 16;
+const GAP = 2; // empty columns between letters
+const LINE_GAP = 2; // empty rows between stacked lines
 
-/** One line per entry; lines are stacked with one empty row between them. */
+/** Band colours, light to dark (Ristretto field: crest, hover, lit, mid, dim). */
+export const BANDS = ["#fad4c9", "#f7af9b", "#f38d70", "#a05f4d", "#5a3830"];
+/** Resting band for a row of a letter (0..15), like omarchy's: 4 light, 2, 4 lit, 3, 3 dark. */
+export const bandForRow = (r: number) => (r < 4 ? 0 : r < 6 ? 1 : r < 10 ? 2 : r < 13 ? 3 : 4);
+
+export type Cell = { x: number; y: number; row: number; letter: number };
+
+/** One line per entry; shorter lines are centred. */
 export function layout(lines: string[]) {
-  const cells: { x: number; y: number }[] = [];
-  let cols = 0;
+  const widths = lines.map((w) => [...w].reduce((n, ch) => n + glyphs[ch][0].length + GAP, -GAP));
+  const cols = Math.max(...widths);
+  const cells: Cell[] = [];
+  const letters: { x0: number; x1: number; y0: number }[] = [];
   lines.forEach((word, li) => {
-    let x = 0;
+    let x = Math.floor((cols - widths[li]) / 2);
+    const y0 = li * (ROWS + LINE_GAP);
     for (const ch of word) {
       const g = glyphs[ch];
-      g.forEach((row, y) => [...row].forEach((on, i) => on === "1" && cells.push({ x: x + i, y: li * (ROWS + 1) + y })));
-      x += g[0].length + 2;
+      const letter = letters.length;
+      letters.push({ x0: x, x1: x + g[0].length, y0 });
+      g.forEach((row, r) => [...row].forEach((on, i) => on === "#" && cells.push({ x: x + i, y: y0 + r, row: r, letter })));
+      x += g[0].length + GAP;
     }
-    cols = Math.max(cols, x - 2);
   });
-  // centre shorter lines
-  const widths = lines.map((w) => [...w].reduce((n, ch) => n + glyphs[ch][0].length + 2, -2));
-  for (const c of cells) {
-    const li = Math.floor(c.y / (ROWS + 1));
-    c.x += Math.floor((cols - widths[li]) / 2);
-  }
-  return { cells, cols, rows: lines.length * (ROWS + 1) - 1 };
+  return { cells, letters, cols, rows: lines.length * (ROWS + LINE_GAP) - LINE_GAP };
 }
 
 export const WIDE = ["LIMITLESS"];
@@ -64,7 +77,7 @@ export function WordmarkSvg({ lines, className, measure }: { lines: string[]; cl
       {...(measure ? { "data-wordmark": "", "data-lines": lines.join(",") } : {})}
     >
       {cells.map((c, i) => (
-        <rect key={i} x={c.x} y={c.y} width={1} height={1} fill={bandOf(c.y)} />
+        <rect key={i} x={c.x} y={c.y} width={1.02} height={1.02} fill={BANDS[bandForRow(c.row)]} />
       ))}
     </svg>
   );

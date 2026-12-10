@@ -1,26 +1,33 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { BANDS, bandOf, layout } from "./wordmark";
+import { BANDS, bandForRow, layout, type Cell } from "./wordmark";
 
-// The hero's pixel field, after omarchy.org: a grid of squares lit around the pointer,
-// a square ripple on click, slow twinkles, and the wordmark painted on the same grid.
+// The hero's pixel field, after omarchy.org. One grid holds both the LIMITLESS wordmark
+// and a sparse field of squares around it:
+//  - on load the letters flicker through random patches, then settle into their
+//    light-to-dark bands one by one, each with a quick downward wipe;
+//  - afterwards a small glitch hits a random letter every few seconds;
+//  - field squares fade in from the edges and some keep twinkling;
+//  - squares light up around the pointer and a square ripple runs out from a click.
 // The grid is sized from the wordmark stand-in ([data-wordmark] in the hero), so the
-// letters and the field line up exactly; the stand-in is hidden once this has painted.
+// canvas letters land exactly where the stand-in was; it is hidden once painted.
 
 const BG = "#181414";
-const FIELD = ["#5a3830", "#a05f4d", "#f38d70"]; // dim, mid, lit
+const FIELD = ["#3d2a26", "#5a3830", "#a05f4d", "#f38d70"]; // faint, dim, mid, lit
 const HOVER = "#f7af9b";
 const CREST = "#fad4c9";
 
-// cheap stable hash -> [0, 1)
+// stable hash -> [0, 1)
 const hash = (x: number, y: number) => {
   let h = (x * 374761393 + y * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 type Ripple = { x: number; y: number; t: number };
+type Glitch = { letter: number; kind: "shift" | "sweep" | "box"; t: number; dur: number; r0: number; h: number; dx: number };
 
 export function PixelField() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -30,16 +37,23 @@ export function PixelField() {
     const hero = canvas.parentElement!;
     const ctx = canvas.getContext("2d")!;
     let w = 0, h = 0, dpr = 1;
-    let c = 8; // fine cell (wordmark pixel); the field uses 2c steps with c-sized squares
-    let ox = 0, oy = 0; // grid origin (wordmark top-left)
-    let mark: { x: number; y: number; color: string }[] = [];
-    let markEl: SVGSVGElement | null = null;
+    let c = 8; // wordmark pixel; the field uses squares of c on a 2c step
+    let ox = 0, oy = 0; // wordmark top-left, also the grid origin
+    let cells: Cell[] = [];
+    let letters: { x0: number; x1: number; y0: number }[] = [];
+    let markW = 0, markH = 0;
     let energy = new Float32Array(0);
-    let gw = 0, gh = 0, gx0 = 0, gy0 = 0; // coarse grid size and index offset
+    let gw = 0, gh = 0, gx0 = 0, gy0 = 0;
     const pointer = { x: -1e4, y: -1e4, inside: false };
     const ripples: Ripple[] = [];
+    let glitch: Glitch | null = null;
+    let nextGlitch = 0;
     let raf = 0;
     let visible = true;
+    const t0 = performance.now();
+
+    // letters settle one after another, a little out of order
+    const settleAt = (l: number) => 650 + l * 150 + hash(l, 7) * 260;
 
     const measure = () => {
       const r = hero.getBoundingClientRect();
@@ -50,98 +64,116 @@ export function PixelField() {
       canvas.height = Math.round(h * dpr);
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
-
-      markEl = [...hero.querySelectorAll<SVGSVGElement>("[data-wordmark]")].find((el) => el.getBoundingClientRect().width > 0) ?? null;
-      if (markEl) {
-        const m = markEl.getBoundingClientRect();
-        const lines = (markEl.dataset.lines ?? "LIMITLESS").split(",");
-        const l = layout(lines);
+      const el = [...hero.querySelectorAll<SVGSVGElement>("[data-wordmark]")].find((e) => e.getBoundingClientRect().width > 0);
+      if (el) {
+        const m = el.getBoundingClientRect();
+        const l = layout((el.dataset.lines ?? "LIMITLESS").split(","));
         c = m.width / l.cols;
         ox = m.left - r.left;
         oy = m.top - r.top;
-        mark = l.cells.map((p) => ({ x: p.x, y: p.y, color: bandOf(p.y) }));
+        markW = m.width;
+        markH = m.height;
+        cells = l.cells;
+        letters = l.letters;
       }
       const step = 2 * c;
-      gx0 = Math.ceil(ox / step);
-      gy0 = Math.ceil(oy / step);
+      gx0 = Math.ceil(ox / step) + 1;
+      gy0 = Math.ceil(oy / step) + 1;
       gw = Math.ceil(w / step) + gx0 + 1;
       gh = Math.ceil(h / step) + gy0 + 1;
       energy = new Float32Array(gw * gh);
     };
 
-    // coarse cell (i, j) -> top-left in px; i and j may be negative (left/above the origin)
     const cellX = (i: number) => ox + (i - gx0) * 2 * c;
     const cellY = (j: number) => oy + (j - gy0) * 2 * c;
 
+    const pickGlitch = (t: number) => {
+      const kinds: Glitch["kind"][] = ["shift", "sweep", "box", "shift"];
+      const kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const letter = Math.floor(Math.random() * letters.length);
+      glitch = {
+        letter,
+        kind,
+        t,
+        dur: kind === "sweep" ? 700 : kind === "box" ? 520 : 360,
+        r0: 2 + Math.floor(Math.random() * 9),
+        h: 2 + Math.floor(Math.random() * 4),
+        dx: Math.random() < 0.5 ? -1 : 1,
+      };
+      nextGlitch = t + 1800 + Math.random() * 2600;
+    };
+
     const draw = (t: number) => {
+      const age = t - t0;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = BG;
       ctx.fillRect(0, 0, w, h);
-      const s = Math.max(1, c);
-      const mr = markEl?.getBoundingClientRect();
-      const markBox = mr ? { l: ox - 2 * c, t: oy - 2 * c, r: ox + mr.width + 2 * c, b: oy + mr.height + 2 * c } : null;
+      const s = c;
 
-      // pointer feeds energy
+      // ---- field ----
+      const pad = 2 * c;
+      const box = { l: ox - pad, t: oy - pad, r: ox + markW + pad, b: oy + markH + pad };
       if (pointer.inside) {
         const pi = (pointer.x - ox) / (2 * c) + gx0;
         const pj = (pointer.y - oy) / (2 * c) + gy0;
-        const R = 3.2;
+        const R = 3.4;
         for (let j = Math.floor(pj - R); j <= Math.ceil(pj + R); j++) {
           for (let i = Math.floor(pi - R); i <= Math.ceil(pi + R); i++) {
             if (i < 0 || j < 0 || i >= gw || j >= gh) continue;
             const d = Math.hypot(i + 0.5 - pi, j + 0.5 - pj);
             if (d > R) continue;
-            const e = (1 - d / R) * (0.55 + 0.45 * hash(i + Math.floor(t / 120), j));
+            // checkered falloff, like omarchy's pointer glow
+            const e = (1 - d / R) * ((i + j) % 2 === 0 ? 1 : 0.55);
             const idx = j * gw + i;
             energy[idx] = Math.max(energy[idx], e);
           }
         }
       }
-
-      // the field
-      let live = ripples.length > 0 || pointer.inside;
       for (let j = 0; j < gh; j++) {
         const y = cellY(j);
         if (y > h || y + s < 0) continue;
-        const yn = y / h;
+        const yn = clamp(y / h);
         for (let i = 0; i < gw; i++) {
           const x = cellX(i);
           if (x > w || x + s < 0) continue;
-          if (markBox && x + s > markBox.l && x < markBox.r && y + s > markBox.t && y < markBox.b) continue;
+          if (x + s > box.l && x < box.r && y + s > box.t && y < box.b) continue;
           const idx = j * gw + i;
           const e = energy[idx];
-          if (e > 0.01) {
-            live = true;
-            energy[idx] = e * 0.92;
-            ctx.globalAlpha = Math.min(1, e * 1.4);
-            ctx.fillStyle = e > 0.6 ? CREST : e > 0.3 ? HOVER : FIELD[2];
+          if (e > 0.02) {
+            energy[idx] = e * 0.9;
+            ctx.globalAlpha = clamp(e * 1.5);
+            ctx.fillStyle = e > 0.65 ? CREST : e > 0.35 ? HOVER : FIELD[3];
             ctx.fillRect(x, y, s, s);
             ctx.globalAlpha = 1;
-            if (e > 0.5) continue;
+            if (e > 0.4) continue;
           }
-          // static scatter: sparse in the middle, denser towards the edges and the bottom
+          // sparse squares, thicker towards the bottom corners and the sides
           const xn = Math.abs(x / w - 0.5) * 2;
-          let p = 0.01 + 0.3 * yn ** 5 + 0.22 * xn ** 4;
-          if (xn < 0.55 && yn > 0.18 && yn < 0.8) p *= 0.12; // keep the middle clear for the text
+          let p = 0.004 + 0.3 * yn ** 6 * (0.25 + xn) + 0.1 * xn ** 9;
+          if (xn < 0.6 && yn > 0.15 && yn < 0.82) p *= 0.15;
           const r = hash(i, j);
           if (r >= p) continue;
-          let tone = r < p * 0.05 ? 2 : r < p * 0.28 ? 1 : 0;
-          // a few twinkle
-          const tw = hash(j, i);
-          let a = 0.85;
-          if (tw < 0.08) {
-            const k = 0.5 + 0.5 * Math.sin(t / (700 + tw * 9000) + tw * 40);
-            a = 0.35 + 0.65 * k;
-            if (k > 0.92) tone = Math.min(2, tone + 1);
+          // fade in from the edges on load
+          const appear = clamp((age - (1 - xn) * 500 - hash(j, i) * 900) / 400);
+          if (appear <= 0) continue;
+          let tone = r < p * 0.08 ? 3 : r < p * 0.3 ? 2 : r < p * 0.75 ? 1 : 0;
+          let a = 1;
+          const tw = hash(j + 11, i);
+          if (tw < 0.22) {
+            // twinklers come and go
+            const k = Math.sin(t / (900 + tw * 7000) + tw * 50);
+            if (k < -0.35) continue;
+            a = clamp(0.4 + k);
+            if (k > 0.9) tone = Math.min(3, tone + 1);
           }
-          ctx.globalAlpha = a;
+          ctx.globalAlpha = a * appear;
           ctx.fillStyle = FIELD[tone];
           ctx.fillRect(x, y, s, s);
           ctx.globalAlpha = 1;
         }
       }
 
-      // click ripples: a square ring of pixels running outwards, fading as it goes
+      // ---- ripples ----
       for (let k = ripples.length - 1; k >= 0; k--) {
         const rp = ripples[k];
         const radius = ((t - rp.t) / 1000) * 24;
@@ -149,7 +181,6 @@ export function PixelField() {
           ripples.splice(k, 1);
           continue;
         }
-        live = true;
         const ring = Math.max(1, Math.round(radius));
         ctx.globalAlpha = 1 - radius / 22;
         ctx.fillStyle = radius < 6 ? CREST : HOVER;
@@ -169,24 +200,66 @@ export function PixelField() {
         ctx.globalAlpha = 1;
       }
 
-      // the wordmark, brightened near the pointer
-      const pr = 6 * c;
-      for (const m of mark) {
-        const x = ox + m.x * c;
-        const y = oy + m.y * c;
-        let color = m.color;
-        if (pointer.inside) {
-          const d = Math.hypot(x + c / 2 - pointer.x, y + c / 2 - pointer.y);
-          if (d < pr) {
-            const lift = d < pr * 0.45 ? 2 : 1;
-            const b = BANDS.indexOf(m.color);
-            color = BANDS[Math.max(0, b - lift)];
+      // ---- wordmark ----
+      const allSettled = age > settleAt(letters.length - 1) + 400;
+      if (allSettled && !glitch && t > nextGlitch && letters.length) pickGlitch(t);
+      if (glitch && t > glitch.t + glitch.dur) glitch = null;
+      const flickSlot = Math.floor(age / 95);
+      const pr = 7 * c;
+
+      for (const m of cells) {
+        let band = bandForRow(m.row);
+        let dx = 0;
+        const settle = settleAt(m.letter);
+        if (age < settle + 260) {
+          // intro: blocky random patches, then a wipe down to the resting bands
+          const wipeRow = ((age - settle) / 260) * 16;
+          if (age < settle || m.row > wipeRow) {
+            const n = hash(Math.floor(m.x / 2) + flickSlot * 37, Math.floor(m.y / 2) + m.letter * 13);
+            const warm = clamp(age / settle); // patches brighten as the letter nears its turn
+            band = n < 0.12 + 0.3 * warm ? (n < 0.06 ? 0 : 1) : n < 0.45 ? 2 : n < 0.75 ? 3 : 4;
+          }
+        } else if (glitch && glitch.letter === m.letter) {
+          const g = glitch;
+          const p = (t - g.t) / g.dur;
+          if (g.kind === "sweep") {
+            const row = p * 22 - 3;
+            const d = Math.abs(m.row - row);
+            if (d < 1.5) band = 0;
+            else if (d < 3) band = Math.max(0, band - 2);
+          } else if (g.kind === "shift") {
+            if (m.row >= g.r0 && m.row < g.r0 + g.h) {
+              dx = Math.floor(p * 6) % 2 === 0 ? g.dx : 0;
+              band = Math.max(0, band - 2);
+            }
+          } else if (g.kind === "box" && Math.floor(p * 5) % 2 === 0) {
+            if (m.row >= g.r0 && m.row < g.r0 + g.h + 2) band = Math.max(0, band - 3);
           }
         }
-        ctx.fillStyle = color;
-        ctx.fillRect(x, y, c + 0.5, c + 0.5);
+        const x = ox + (m.x + dx) * c;
+        const y = oy + m.y * c;
+        if (pointer.inside) {
+          const d = Math.hypot(x + c / 2 - pointer.x, y + c / 2 - pointer.y);
+          if (d < pr) band = Math.max(0, band - (d < pr * 0.45 ? 2 : 1));
+        }
+        ctx.fillStyle = BANDS[band];
+        // snap both edges to device pixels so neighbouring cells meet without seams
+        const x0 = Math.round(x * dpr) / dpr;
+        const y0 = Math.round(y * dpr) / dpr;
+        ctx.fillRect(x0, y0, Math.round((x + c) * dpr) / dpr - x0, Math.round((y + c) * dpr) / dpr - y0);
       }
-      return live;
+
+      // box glitch: a bright hollow frame laid over part of the letter
+      if (glitch?.kind === "box" && Math.floor(((t - glitch.t) / glitch.dur) * 5) % 2 === 0) {
+        const L = letters[glitch.letter];
+        const bx = ox + (L.x0 + 1) * c;
+        const by = oy + (L.y0 + glitch.r0) * c;
+        const bw = Math.max(3, L.x1 - L.x0 - 2) * c;
+        const bh = (glitch.h + 2) * c;
+        ctx.strokeStyle = CREST;
+        ctx.lineWidth = c;
+        ctx.strokeRect(bx + c / 2, by + c / 2, bw - c, bh - c);
+      }
     };
 
     const loop = (t: number) => {
@@ -203,7 +276,6 @@ export function PixelField() {
       pointer.x = e.clientX - r.left;
       pointer.y = e.clientY - r.top;
       pointer.inside = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= r.width && pointer.y <= r.height;
-      start();
     };
     const onLeave = () => {
       pointer.inside = false;
@@ -214,7 +286,6 @@ export function PixelField() {
       const y = e.clientY - r.top;
       if (x < 0 || y < 0 || x > r.width || y > r.height) return;
       ripples.push({ x: Math.floor((x - ox) / (2 * c)) + gx0, y: Math.floor((y - oy) / (2 * c)) + gy0, t: performance.now() });
-      start();
     };
 
     measure();

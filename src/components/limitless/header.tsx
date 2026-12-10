@@ -31,13 +31,7 @@ export function LxHeader({
       )}
     >
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-6">
-        <a href="#top" aria-label="Limitless, back to top" className="mr-3 grid size-[22px] shrink-0 grid-cols-3 grid-rows-3 gap-px">
-          {/* a tiny pixel L */}
-          {[1, 0, 0, 1, 0, 0, 1, 1, 1].map((on, i) => (
-            <span key={i} className={on ? "bg-rs-brand" : ""} />
-          ))}
-        </a>
-        <nav aria-label="Sections" className="hidden items-center md:flex">
+        <nav aria-label="Sections" className="-ml-3 hidden items-center md:flex">
           {links.map((l) => (
             <a
               key={l.href}
