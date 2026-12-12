@@ -76,7 +76,10 @@ const perks = [
   { t: "Every registration", v: "₹2,050", d: "ElevenLabs Creator · 1 month" },
 ];
 
-const internships = ["Shiv NxtGen Technologies", "8Queens"];
+const internships = [
+  { name: "Shiv NxtGen Technologies", href: "https://shivnextgentech.in" },
+  { name: "8Queens", href: "https://www.8queens.com" },
+];
 
 const criteria = [
   { t: "Innovation", d: "How new the idea or the approach is." },
@@ -332,9 +335,17 @@ export default async function LimitlessPage() {
               <h3 className="font-lx-sans text-xl font-semibold tracking-tight">Internship opportunities</h3>
               <ul className="mt-5 space-y-3">
                 {internships.map((n) => (
-                  <li key={n} className={cn(card, "flex items-center gap-3 px-5 py-4")}>
-                    <Briefcase className="size-4 text-rs-brand" aria-hidden />
-                    {n}
+                  <li key={n.name}>
+                    <a
+                      href={n.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cn(card, "group flex items-center gap-3 px-5 py-4 hover:text-rs-text")}
+                    >
+                      <Briefcase className="size-4 text-rs-brand" aria-hidden />
+                      {n.name}
+                      <ArrowUpRight className="ml-auto size-4 text-rs-brand opacity-0 transition-opacity duration-150 group-hover:opacity-100" aria-hidden />
+                    </a>
                   </li>
                 ))}
               </ul>
