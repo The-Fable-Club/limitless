@@ -23,14 +23,15 @@ import { getContent } from "@/lib/content";
 import { pageMeta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
-// Limitless, the club's hackathon, as a standalone page in the style of omarchy.org
+// Limitless, the club's hackathon, as a standalone site (limitless.thefableclub.com; the same
+// page also lives at thefableclub.com/limitless) in the style of omarchy.org
 // (Ristretto theme). Facts come from the organisers and the official poster
 // (December 2026); the schedule times and rules are a general plan. Change it here.
 
 export const metadata: Metadata = pageMeta(
   "Limitless",
   "Limitless: bound by concept, unbound by imagination. A free 24-hour open innovation AI hackathon by The Fable Club at Kamaraj Auditorium, VIT Chennai, 7–8 January 2027. Teams of 2–4.",
-  "/limitless",
+  "/",
 );
 export const viewport: Viewport = { themeColor: "#2c2525" };
 
