@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import type { CSSProperties, ReactNode } from "react";
-import Link from "next/link";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,7 +19,7 @@ import { LxHeader } from "@/components/limitless/header";
 import { PixelField } from "@/components/limitless/pixel-field";
 import { STACKED, WIDE, WordmarkSvg } from "@/components/limitless/wordmark";
 import { getContent } from "@/lib/content";
-import { pageMeta } from "@/lib/meta";
+import { CLUB_URL, pageMeta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
 // Limitless, the club's hackathon, as a standalone site (limitless.thefableclub.com; the same
@@ -440,9 +439,9 @@ export default async function LimitlessPage() {
               </p>
               <p className="mt-5 text-sm leading-relaxed text-rs-muted">
                 Organised by{" "}
-                <Link href="/" className="text-rs-text hover:text-rs-brand">
+                <a href={CLUB_URL} className="text-rs-text hover:text-rs-brand">
                   {club.name}
-                </Link>
+                </a>
                 <br />
                 with the {club.office}, {club.institution}
               </p>
@@ -482,9 +481,9 @@ export default async function LimitlessPage() {
               <h3 className="text-xs tracking-[0.12em] text-rs-muted uppercase">The club</h3>
               <ul className="mt-5 space-y-3 text-sm">
                 <li>
-                  <Link href="/" className="hover:text-rs-brand">
+                  <a href={CLUB_URL} className="hover:text-rs-brand">
                     thefableclub.com
-                  </Link>
+                  </a>
                 </li>
                 {socials.map((s) => (
                   <li key={s.label}>
