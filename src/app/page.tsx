@@ -109,11 +109,13 @@ const schedule = [
   },
 ];
 
+// Marks: n8n, ElevenLabs and CodeCrafters from Simple Icons (CC0); Interview Cake's cake from its
+// site icon. Shown as masks so they take the page's colours (public/sponsors).
 const sponsors = [
-  { name: "n8n", href: "https://n8n.io" },
-  { name: "ElevenLabs", href: "https://elevenlabs.io" },
-  { name: "CodeCrafters", href: "https://codecrafters.io" },
-  { name: "Interview Cake", href: "https://www.interviewcake.com" },
+  { name: "n8n", href: "https://n8n.io", mark: "/sponsors/n8n.svg" },
+  { name: "ElevenLabs", href: "https://elevenlabs.io", mark: "/sponsors/elevenlabs.svg" },
+  { name: "CodeCrafters", href: "https://codecrafters.io", mark: "/sponsors/codecrafters.svg" },
+  { name: "Interview Cake", href: "https://www.interviewcake.com", mark: "/sponsors/interviewcake.png" },
 ];
 
 const rules = [
@@ -399,10 +401,15 @@ export default async function LimitlessPage() {
                   href={s.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={cn(card, "group flex h-28 items-center justify-center gap-1.5 font-lx-sans text-xl font-semibold tracking-tight text-rs-text/85 hover:text-rs-text md:text-2xl")}
+                  className={cn(card, "group flex h-28 flex-col items-center justify-center gap-2 px-3 text-center font-lx-sans text-lg font-semibold tracking-tight text-rs-text/85 hover:text-rs-text sm:flex-row sm:gap-3 sm:text-xl md:text-2xl")}
                 >
+                  <span
+                    aria-hidden
+                    style={{ maskImage: `url(${s.mark})`, WebkitMaskImage: `url(${s.mark})` } as CSSProperties}
+                    className="size-7 shrink-0 bg-current [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain] transition-colors duration-150 group-hover:bg-rs-brand md:size-8"
+                  />
                   {s.name}
-                  <ArrowUpRight className="size-4 text-rs-brand opacity-0 transition-opacity duration-150 group-hover:opacity-100" aria-hidden />
+                  <ArrowUpRight className="hidden size-4 text-rs-brand opacity-0 transition-opacity duration-150 group-hover:opacity-100 sm:block" aria-hidden />
                 </a>
               </li>
             ))}
