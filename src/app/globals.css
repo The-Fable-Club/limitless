@@ -66,3 +66,9 @@ html:has([data-limitless]) {
   animation: lx-rise 0.9s var(--ease-flow) both;
   animation-delay: calc(var(--stagger, 0) * 90ms + 150ms);
 }
+
+/* Keyboard focus in the page's own colour (mouse clicks don't show it). */
+[data-limitless] :focus-visible {
+  outline: 2px solid #f38d70; /* rs-brand */
+  outline-offset: 3px;
+}
