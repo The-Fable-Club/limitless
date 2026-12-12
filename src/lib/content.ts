@@ -15,6 +15,9 @@ const club: Club = {
   ],
 };
 
+/** Where teams register (VIT Chennai's EventHub). Used by the page and the 404. */
+export const REGISTER_URL = "https://eventhubcc.vit.ac.in/EventHub/";
+
 export async function getContent(): Promise<{ club: Club }> {
   return { club };
 }

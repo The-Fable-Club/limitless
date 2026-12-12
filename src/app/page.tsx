@@ -18,7 +18,7 @@ import {
 import { LxHeader } from "@/components/limitless/header";
 import { PixelField } from "@/components/limitless/pixel-field";
 import { STACKED, WIDE, WordmarkSvg } from "@/components/limitless/wordmark";
-import { getContent } from "@/lib/content";
+import { getContent, REGISTER_URL } from "@/lib/content";
 import { CLUB_URL, pageMeta } from "@/lib/meta";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#2c2525" };
 
-const REGISTER = "https://eventhubcc.vit.ac.in/EventHub/";
+const REGISTER = REGISTER_URL;
 const VENUE = "Kamaraj Auditorium";
 
 const nav = [
