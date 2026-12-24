@@ -55,15 +55,19 @@ const mode = () => root.dataset.mode === 'light' ? 1 : 0; if (film) film.pol = m
 const moving = film && !calm; if (moving) root.classList.add('boot', 'hold'); else root.classList.remove('boot'); // see "opening" in style.css
 root.classList.toggle('film', !!moving); root.classList.toggle('still', !!film && !moving);
 
-let probe = document.createElement('div'); probe.style.cssText = 'position:fixed;top:0;height:100svh;width:0;visibility:hidden'; document.body.append(probe);
+// two rulers: the page area with the phone's browser bar showing (never changes), and as it is right now
+const ruler = h => { const e = document.createElement('div'); e.style.cssText = `position:fixed;top:0;height:100vh;height:${h};width:0;visibility:hidden`; document.body.append(e); return e; };
+const probe = ruler('100svh'), live = ruler('100dvh'), upright = matchMedia('(max-aspect-ratio: 1/1)'); let barH = 0, grow = 0, growTo = 0, stageH = 0, finFoot = 0;
+const watchBar = () => { if ((window.visualViewport?.scale || 1) < 1.02) growTo = Math.max(0, Math.min(barH, live.offsetHeight - vh)); }; new ResizeObserver(watchBar).observe(live);
 let lastW = 0, lastH = 0, maxDpr = Math.min(devicePixelRatio || 1, 2);
 function resize(force) {
   const w = document.documentElement.clientWidth, sv = probe.offsetHeight || innerHeight; if (!film) return;
   if (!force && w === lastW && Math.abs(sv - lastH) < 2) return; lastW = w; lastH = sv; vh = sv;
-  dpr = Math.min(maxDpr, Math.sqrt(5.4e6 / (w * canvas.clientHeight))); film.resize(w, canvas.clientHeight, dpr);
-  if (moving) { stage.style.height = (S.end + 1) * vh + 'px'; requestAnimationFrame(measure); } lenis?.resize(); if (!moving) still();
+  const full = canvas.clientHeight; barH = Math.max(0, full - vh); watchBar(); if (grow > barH) grow = growTo; root.classList.toggle('tight', upright.matches && vh < 600);
+  dpr = Math.min(maxDpr, Math.sqrt(5.4e6 / (w * full))); film.resize(w, full, dpr, vh + grow, upright.matches);
+  if (moving) { stage.style.height = (stageH = (S.end + 1) * vh + barH) + 'px'; requestAnimationFrame(measure); } lenis?.resize(); if (!moving) still();
 }
-function still() { film.introT = 99; film.y = 0; film.pol = mode(); film.dt = 0; film.frame(0, 0); }
+function still() { slots(); film.introT = 99; film.y = 0; film.pol = mode(); film.dt = 0; film.frame(0, 0); }
 
 const RANGE = { hero: [-1, .42], m1: S.m1, m2: [S.m2[0] + .04, S.m2[1] - .02], m3: S.m3, c1: S.c1, c2: S.c2, c3: S.c3, day: [S.day[0] - .22, S.dusk[0] + .1], judge: [S.judge[0] + .02, S.judge[1] - .02], total: S.total, p1: [S.split[0] + .2, S.prize[1]], p2: [S.prize[1], S.prize[2]], p3: [S.prize[2], S.prize[3]], p4: [S.prize[3], S.prize[4] - .02], perks: [S.perks[0] + .02, 99] };
 const ANCHOR = { top: 0, about: 5.0, format: 6.62, schedule: S.day[0] + .02, judging: 16.35, prizes: 17.45, perks: 22.9 };
@@ -71,7 +75,14 @@ const panels = $$('.panel').map(el => ({ el, r: RANGE[el.dataset.p] })), stops =
 let lastPol = '', lastBg = '', lastStop = -2, lastHack = -9, lastNav = '';
 // the parts of the header, each of which changes ink as shapes pass behind it
 const heads = [$('.mark'), ...nav, $('.mode'), $('.bar .btn'), $('.burger')].map(el => ({ el, x: 0, y: 0, s: null }));
-const measure = () => { const list = getComputedStyle($('.burger')).display !== 'none'; for (const h of heads) { const r = h.el.getBoundingClientRect(); h.x = r.width && !(list && nav.includes(h.el)) ? r.left + r.width / 2 : 0; h.y = r.top + r.height / 2; } };
+// upright screens: how much room each panel leaves above its words. Kept as a distance from the bottom, so it holds while the browser bar slides.
+function slots() {
+  if (!film) return; const st = $('.stops'), hero = $('.p-hero'), foot = $('.p-hero .hero-foot'), top = bar.offsetHeight + 6; st.style.height = ''; finFoot = $('.finale .hero-foot').offsetTop; if (!upright.matches) return;
+  film.padX = parseFloat(getComputedStyle(foot.parentElement).paddingLeft); film.slots.hero = { top, foot: hero.offsetHeight - foot.offsetTop + 10 }; if (!moving) return;
+  st.style.height = Math.max(...stops.map(s => s.offsetHeight)) + 'px'; const under = el => el.offsetTop + el.offsetHeight + 8, room = (n, el, from = top, gap = 14) => film.slots[n] = { top: from, foot: el.closest('.panel').offsetHeight - el.offsetTop + gap };
+  for (const { el } of panels) { const n = el.dataset.p; if (/^(c|p)\d$|^perks$/.test(n)) room(n, el.querySelector('h2,h3')); } room('day', st, under($('.p-day .mid'))); room('judge', $('.quads'), under($('.p-judge .mid')), 8);
+}
+const measure = () => { slots(); const list = getComputedStyle($('.burger')).display !== 'none'; for (const h of heads) { const r = h.el.getBoundingClientRect(); h.x = r.width && !(list && nav.includes(h.el)) ? r.left + r.width / 2 : 0; h.y = r.top + r.height / 2; } };
 const slash = p => p.pink ? 'var(--pink)' : css(p.ink); // the pink stroke in the wordmark turns black on the pink field
 const setIf = (el, cls, on) => { if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on); };
 
@@ -99,8 +110,10 @@ let prev = 0, slow = 0, frames = 0, sm = null, drawn = false, boot = true, held 
 function tick(now) {
   requestAnimationFrame(tick); const raw = (now - prev) / 1000; prev = now; const dt = Math.min(.05, Math.max(.001, raw)); lenis?.raf(now); film.dt = dt;
   const target = scrollY / vh; if (sm === null) sm = target; const before = sm; sm = lenis || Math.abs(target - sm) > 3 ? target : sm + (target - sm) * (1 - Math.exp(-dt * 13));
-  film.vel += (((sm - before) / dt) - film.vel) * .12; film.y = Math.min(sm, S.end + .001); film.over = Math.max(0, sm - S.end);
-  const fr = finale.getBoundingClientRect(), f = (vh - fr.top) / vh; film.fin = f > 0 ? f : -1;
+  if (grow !== growTo) { grow += (growTo - grow) * (1 - Math.exp(-dt * 14)); if (Math.abs(growTo - grow) < .4) grow = growTo; pin.style.setProperty('--grow', grow.toFixed(2) + 'px'); }
+  const ph = vh + grow; film.fit(ph, upright.matches);
+  film.vel += (((sm - before) / dt) - film.vel) * .12; film.y = Math.min(sm, S.end + .001); film.over = Math.max(0, scrollY - (stageH - ph)) / ph;
+  const fr = finale.getBoundingClientRect(), f = (ph - fr.top) / ph; film.fin = fr.top < film.gl.h ? f : -1; film.finSlot = [Math.max(fr.top, 0) + bar.offsetHeight + 6, fr.top + finFoot - 18];
   const sr = film.over >= 1.05 && f <= 0 && spot.getBoundingClientRect(); film.spot = sr && sr.width && sr.bottom > 0 && sr.top < vh ? sr : null;
   if (document.hidden) return; film.introT += dt;
   const busyNow = film.over < 1.05 || film.fin > -1 || film.spot; if (busyNow || !drawn) { film.frame(now, dt); drawn = !busyNow; }
@@ -171,7 +184,9 @@ if (moving) {
   resize(true); addEventListener('resize', () => resize()); const id = location.hash.slice(1);
   if (id && document.getElementById(id) && id !== 'top') { film.introT = 99; requestAnimationFrame(() => { scrollTo({ top: topOf(id), behavior: 'instant' }); sm = null; }); }
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
-  Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]).then(() => requestAnimationFrame(t => { measure(); prev = t; tick(t); }));
+  document.fonts?.ready.then(measure); Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]).then(() => requestAnimationFrame(t => { measure(); prev = t; tick(t); }));
 } else if (film) { resize(true); addEventListener('resize', () => resize()); $$('.stop,.quads li').forEach(e => e.classList.add('on')); }
 if (!moving) { const head = () => { const s = scrollY > innerHeight * .35; $('.bar').classList.toggle('solid', s); root.classList.toggle('scrolled', s); }; addEventListener('scroll', head, { passive: true }); head(); }
+// Android's address bar takes the colour of the scene
+if (moving) { const tint = $('meta[name=theme-color]'); let was = ''; setInterval(() => { if (film.dom && lastBg && was !== (was = css(film.dom.bg))) tint.content = was; }, 300); }
 window.__film = film;

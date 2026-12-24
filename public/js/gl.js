@@ -123,7 +123,7 @@ export class GL {
   constructor(canvas) {
     const g = this.g = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, powerPreference: 'high-performance' });
     if (!g) throw new Error('webgl2 unavailable');
-    this.canvas = canvas; this.dpr = 1; this.lw = 1; this.bg = [0, 0, 0];
+    this.canvas = canvas; this.dpr = 1; this.r = 1; this.lw = 1; this.bg = [0, 0, 0];
     this.L = this.program(LINE_VS, LINE_FS); this.F = this.program(FILL_VS, FILL_FS);
     g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.disable(g.CULL_FACE); g.depthFunc(g.LEQUAL);
   }
@@ -161,6 +161,8 @@ export class GL {
     const g = this.g; g.depthMask(true); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); this.camera(V, P, near); this.depth(false, false);
   }
   camera(V, P, near) {
+    // on phones the canvas is taller than the page area above the browser bar: frame the shot in that area, and let it run on underneath
+    if (this.r < 1) { P = P.slice(); for (let c = 0; c < 16; c += 4) P[c + 1] = P[c + 1] * this.r + (1 - this.r) * P[c + 3]; }
     const g = this.g; this.V = V; this.P = P;
     for (const q of [this.F, this.L]) { g.useProgram(q.p); g.uniformMatrix4fv(q.u.uV, false, V); g.uniformMatrix4fv(q.u.uP, false, P); }
     g.uniform2f(this.L.u.uRes, this.canvas.width, this.canvas.height); g.uniform1f(this.L.u.uNear, near); this.cur = this.L;

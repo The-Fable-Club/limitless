@@ -51,19 +51,31 @@ export class Film {
     this.letters = LETTERS.map(() => ({ x: 0, y: 0, z: 0, r: 0, vx: 0, vy: 0, vz: 0, vr: 0 }));
     this.hist = new Float32Array(HN * NP * 4); this.sh = new Float32Array(HN * 2); this.head = 0; this.acc = 0; this.drag = -1; this.cubeA = 0; this.cubeV = .5;
     for (let i = 0; i < HN; i++) { this.sh[i * 2] = 1; this.sh[i * 2 + 1] = -1; }
-    this.P = ZERO(); this.labels = {}; this.F = DARK;
+    this.P = ZERO(); this.labels = {}; this.F = DARK; this.slots = {}; this.tall = false;
   }
-  resize(w, h, dpr) {
-    this.gl.size(w, h, dpr); this.asp = w / h; this.W = 10 * this.asp; this.port = sm(seg(this.asp, 1.25, .7));
+  // H is the height of the pinned page in px; on phones it follows the browser bar, while the canvas always covers the tallest case
+  resize(w, h, dpr, H = h, tall = false) { this.gl.size(w, h, dpr); this.H = 0; this.fit(H, tall); }
+  fit(h, tall) {
+    if (h === this.H && tall === this.tall) return; const w = this.gl.w; this.H = h; this.tall = tall; this.gl.r = Math.min(1, h / this.gl.h);
+    this.asp = w / h; this.W = 10 * this.asp; this.port = tall ? 1 : sm(seg(this.asp, 1.25, .7));
     const sh = this.short = seg(h, 600, 430) * (1 - this.port), Hv = Math.max(mix(9.35, 10.6, sh), 9.95 / this.asp); this.k = 10 / Hv; this.ox = .22 * this.k; const oa = mix(mix(.42, 1.05, sh), Hv * .105, this.port); this.oy = oa * this.k;
     // the closing frame: the same art, smaller and higher, so the countdown below it stands clear
     const f = h < 700 ? 1 : mix(clamp((.79 - 235 / h) / .637, .62, 1), 1, this.port); this.pose = [[this.k, this.ox, this.oy], [this.k * f, this.ox * f, f < 1 ? mix(3.6 - 2.83 * this.k * f, this.oy, this.port) : this.oy]];
     this.skyY = 2.81 + (Hv / 2 - oa - 2.81 - 66 / h * Hv) / 2; // middle of the gap above the lettering, for portrait
   }
-  toArt(px, py) { const x = (px / this.gl.w * 2 - 1) * this.W / 2, y = (1 - py / this.gl.h * 2) * 5; return [(x - this.ox) / this.k, (y - this.oy - (this.shiftY || 0)) / this.k]; }
+  // upright screens: the free space above a panel's words, in drawing units. Measured in main.js, so a drawing can never run into its text.
+  slot(n) { const s = this.slots[n] || { top: 76, foot: this.H * .5 }, u = 10 / this.H; return this.space(5 - s.top * u, s.foot * u - 5); }
+  space(t, b) { return { t, b, h: Math.max(.5, t - b), m: (t + b) / 2 }; }
+  // the key art for an upright screen: lettering as wide as it can go, standing on the words, with the sky closing the gap above
+  stand({ t, b, h }) {
+    const k = Math.min((this.W - 200 / this.H) / 9.5, h / 7.2), oy = b + 3.52 * k, up = (t - oy) / k, f = clamp((up - 1.7) / 3.2, .6, 1.2), gs = 1.3 * Math.min(1, f), cube = up - 1.62 * f;
+    this.sky = { cube, cs: 1.35 * f, gx: 4.35 - 4.16 * gs, gy: up - 3.6 * gs, gs, hs: 1.12, field: -.75, tl: cube - 2.62, tr: cube - 2.62, ax: .8 };
+    return [k, -.36 * k, oy];
+  }
+  toArt(px, py) { const x = (px / this.gl.w * 2 - 1) * this.W / 2, y = (1 - py / this.H * 2) * 5; return [(x - this.ox) / this.k, (y - this.oy - (this.shiftY || 0)) / this.k]; }
   hit(px, py) { const [x, y] = this.toArt(px, py); return LETTERS.findIndex(l => x > l.x - .05 && x < l.x + l.w + .2 && y > l.y - .2 && y < l.y + l.h + .05); }
   pointer(px, py, vx, vy) {
-    this.seen = true; this.tx = px / this.gl.w * 2 - 1; this.ty = 1 - py / this.gl.h * 2;
+    this.seen = true; this.tx = px / this.gl.w * 2 - 1; this.ty = 1 - py / this.H * 2;
     if (this.drag >= 0) { const [x, y] = this.toArt(px, py); this.dragTo = [x - this.grab[0], y - this.grab[1]]; return; }
     const [x, y] = this.toArt(px, py), sp = Math.min(60, Math.hypot(vx, vy));
     LETTERS.forEach((l, i) => { const dx = l.cx - x, dy = l.cy - y, d = Math.hypot(dx, dy), f = Math.exp(-d * d / 1.7) * sp * .022, s = this.letters[i]; s.vx += (dx / (d + .4) * .8 + vx / (sp + 1) * .8) * f; s.vy += (dy / (d + .4) * .8 - vy / (sp + 1) * .8) * f; s.vr += (dx * -vy - dy * vx) / (d + .5) * f * .006; });
@@ -83,7 +95,7 @@ export class Film {
         s.vx += ((gx + bx - s.x) * k - s.vx * c) * h; s.vy += ((gy + by - s.y) * k - s.vy * c) * h; s.vr += (-s.r * 95 - s.vr * 7.5) * h;
         s.x += s.vx * h; s.y += s.vy * h; s.r += s.vr * h; const o = q + i * 4; this.hist[o] = s.x; this.hist[o + 1] = s.y; this.hist[o + 2] = 0; this.hist[o + 3] = s.r;
       });
-      this.sh[this.head * 2] = 1 - this.mx * 1.05; this.sh[this.head * 2 + 1] = -1 - this.my * 1.05 + clamp(this.vel * .55, -1.6, 1.6);
+      this.sh[this.head * 2] = 1 - this.mx * 1.05; this.sh[this.head * 2 + 1] = -1 - this.my * 1.05 + clamp(this.vel * .55, -1.6, 1.6) * (this.tall ? .4 : 1);
     }
   }
   shear(L, lag = 2) { const i = ((this.head - Math.min(HN - 1, L * lag)) % HN + HN) % HN; return [this.sh[i * 2], this.sh[i * 2 + 1]]; }
@@ -91,7 +103,7 @@ export class Film {
   // a run of glyphs with echo layers behind it; painter's order, back to front
   stack(str, x, y, size, o) {
     const { gl, B } = this, slot = o.slot ?? (c => c === ':' ? .4 : /\d/.test(c) ? .84 : B.glyph[c].w + .07), N = o.N ?? 7, Ni = Math.ceil(N), pos = [[0, 0]];
-    for (let L = 1; L <= Ni; L++) { const s = this.shear(L), f = Math.min(1, N - L + 1); pos.push([pos[L - 1][0] + s[0] * o.pitch * f, pos[L - 1][1] + s[1] * o.pitch * f]); }
+    for (let L = 1; L <= Ni; L++) { const s = this.shear(L), f = Math.min(1, N - L + 1); pos.push([pos[L - 1][0] + s[0] * (o.px ?? o.pitch) * f, pos[L - 1][1] + s[1] * o.pitch * f]); }
     const total = [...str].reduce((s, c) => s + slot(c), 0);
     for (let L = Ni; L >= 0; L--) {
       const st = o.at ? o.at(L) : str, tw = o.at ? [...st].reduce((s, c) => s + slot(c), 0) : total; let cx = x + (o.align === 'l' ? 0 : o.align === 'r' ? -tw * size : -tw * size / 2);
@@ -119,7 +131,9 @@ export class Film {
     this.dom = y > S.pink[1] - .07 && y < S.split[0] ? ON_PINK : y > S.dive[1] - .055 && y < S.dive[1] ? I0 : y > S.hex[0] + .4 && y < S.hex[1] ? B0 : F;
 
     const d = seg(y, ...S.dive), hero = y < S.dive[1], fin = this.fin > -1;
-    this.shiftY = 0; [this.k, this.ox, this.oy] = this.pose[!hero && fin && this.over >= 1.05 ? 1 : 0];
+    this.shiftY = 0; const closing = !hero && fin && this.over >= 1.05, u = 10 / this.H, po = this.port;
+    if (this.tall) [this.k, this.ox, this.oy] = this.stand(closing ? this.space(5 - this.finSlot[0] * u, 5 - this.finSlot[1] * u) : this.slot('hero'));
+    else { [this.k, this.ox, this.oy] = this.pose[closing ? 1 : 0]; this.sky = { cube: mix(2.62, this.skyY + .35, po), cs: 1 + po * .35, gx: -1.06 * po, gy: (this.skyY - 2.41 * 1.3) * po, gs: 1 + po * .3, hs: 1 + po * .5, field: -2.1 * po, tl: po * 1.1, tr: po * 1.3, ax: 1 }; }
     if (hero) this.hero(F, I0, d, 0);
     else if (this.over < 1.05) {
       const sy = this.over * 10; // the pinned stage has started to scroll away
@@ -130,12 +144,12 @@ export class Film {
       if (y > S.prize[0] - .4 && y < S.perks[0] + .4) this.prizes(F, y);
       if (y > S.judge[0] - .1 && y < S.split[1]) this.judge(F, y);
       if (y > S.perks[0] - .35) this.perks(F, y);
-    } else if (fin) { this.hero(F, I0, 0, this.shiftY = (this.fin - 1) * 10, true); }
+    } else if (fin) { this.hero(F, I0, 0, this.shiftY = this.tall ? 0 : (this.fin - 1) * 10, true); }
     else { gl.begin(M4.view(0, 0, 16, 0, 0, 0), M4.persp(2 * Math.atan(5 / 16), this.asp, .5, 60), .5); if (this.spot) this.spotCube(F, this.spot); }
   }
 
   hero(F, I, d, sy, fin = false) {
-    const { gl, B, k } = this, ox = this.ox, oy = this.oy + sy, IT = this.introT, on = (a, b) => out(seg(IT, a, b)), po = this.port;
+    const { gl, B, k } = this, ox = this.ox, oy = this.oy + sy, IT = this.introT, on = (a, b) => out(seg(IT, a, b)), po = this.port, sky = this.sky;
     const sp = mix(.035, 1.15, inn(seg(d, 0, .42)) * .6 + sm(seg(d, .05, .5)) * .4), N = mix(7, 60, seg(d, .02, .34)), Ni = Math.ceil(N), flat = 1 - sm(seg(d, 0, .26));
     const e = sm(seg(d, 0, .26)), Gx = .2 * k + ox, Gy = -.05 * k + this.oy, zEnd = -61 * 1.15 - 4;
     const path = z => { const w = sm(seg(-z, 2, 26)); return [2.4 * Math.sin(-z * .075) * w, 1.05 * Math.sin(-z * .105 + .5) * w]; };
@@ -152,19 +166,19 @@ export class Film {
     if (away > 0) {
       const a = away;
       // concentric hexagons, always very slowly expanding
-      const hx = on(.15, 1.7), hs = 1 + po * .5, ph = (this.t * .06) % 1;
+      const hx = on(.15, 1.7), hs = sky.hs, ph = (this.t * .06) % 1;
       for (let i = 0; i < 16; i++) { const r = 4.65 - (i - ph) * .207; if (r > 4.62 || r < .2) continue; const edge = Math.min(1, (4.62 - r) / .2, (r - 1.35) / .3); if (edge <= 0) continue; gl.lines(B.hex, { M: mv(at(2.2 + i * .12), 0, 0, r * hs * mix(.2, 1, hx)), c: mix3(F.hexA, F.hexB, clamp((4.65 - r) / 3)), a: a * edge * hx * .95, w: 1.05 }); }
-      const gM = mv(at(1.4), -1.06 * po, (this.skyY - 2.41 * 1.3) * po, 1 + po * .3); gl.lines(B.grid, { M: gM, c: F.grid, a: a * .8, w: 1, d: [0, on(.7, 1.7)] });
-      gl.lines(B.field, { M: mv(at(1), 0, -2.1 * po), mode: 1, A: [-5.77, 5.87, 1, .62], time: this.t + 10, c: dim(F.cyan, .5), a: a, w: 1.05, cap: 0, d: [0, on(.6, 2.2)] });
+      const gM = mv(at(1.4), sky.gx, sky.gy, sky.gs); gl.lines(B.grid, { M: gM, c: F.grid, a: a * .8, w: 1, d: [0, on(.7, 1.7)] });
+      gl.lines(B.field, { M: mv(at(1), 0, sky.field), mode: 1, A: [-5.77, 5.87, 1, .62], time: this.t + 10, c: dim(F.cyan, .5), a: a, w: 1.05, cap: 0, d: [0, on(.6, 2.2)] });
       // the cube: every echo trails the one before it in rotation
-      const cs = .728 * (1 + po * .35), wob = this.t * .22 + this.mx * .5; for (let L = 7; L >= 0; L--) { const an = Math.PI / 4 + Math.sin(wob - L * .05) * .42; gl.lines(B.cube, { M: M4.mul(mv(at(1.8), -2.86 + L * .125 + po * .4, mix(2.62, this.skyY + .35, po) - L * .125), M4.trs(0, 0, 0, .6155 + this.my * .1, an, 0, cs)), c: dim(F.amber, 1 - L * .085), a: a, w: 1.15, d: [0, on(.45 + L * .06, 1.5 + L * .06)] }); }
-      gl.lines(B.axes, { M: at(.5), c: F.grey, a: a, w: 1.5, d: [0, on(0, 1.1)] }); gl.fill(B.heads, { M: at(.5), c: F.grey, a: a * on(.9, 1.2) });
-      const mk = on(1, 1.8); gl.lines(B.marksTL, { M: mv(at(.9), 0, po * 1.1), c: F.grey, a: a, w: 1.4, d: [0, mk] }); gl.fill(B.disc, { M: mv(at(.9), -5.77, 2.74 + po * 1.1, .07), c: F.grey, a: a * mk });
-      gl.lines(B.marksTR, { M: mv(at(.7), 0, po * 1.3), c: F.grey, a: a, w: 1.4, d: [0, mk] }); gl.fill(B.headTR, { M: mv(at(.7), 0, po * 1.3), c: F.grey, a: a * mk });
-      if (!fin) gl.lines(B.marksBL, { M: mv(at(.9), po * .9, -po * 1.6), c: F.grey, a: a, w: 1.4, d: [0, mk] }); if (!fin) gl.lines(B.marksBR, { M: at(.9), c: F.grey, a: a, w: 1.4, d: [0, mk] });
-      gl.lines(B.dash, { M: at(1.6), c: F.grey, a: a * mk, w: 1.4 }); gl.lines(B.tick, { M: mv(at(1), 0, -2.1 * po), c: F.cyan, a: a * .8, w: 1.2, d: [0, mk] });
+      const cs = .728 * sky.cs, wob = this.t * .22 + this.mx * .5; for (let L = 7; L >= 0; L--) { const an = Math.PI / 4 + Math.sin(wob - L * .05) * .42; gl.lines(B.cube, { M: M4.mul(mv(at(1.8), -2.86 + L * .125 + po * .4, sky.cube - L * .125), M4.trs(0, 0, 0, .6155 + this.my * .1, an, 0, cs)), c: dim(F.amber, 1 - L * .085), a: a, w: 1.15, d: [0, on(.45 + L * .06, 1.5 + L * .06)] }); }
+      const aM = M4.mul(at(.5), M4.trs(0, 0, 0, 0, 0, 0, 1, sky.ax)); gl.lines(B.axes, { M: aM, c: F.grey, a: a, w: 1.5, d: [0, on(0, 1.1)] }); gl.fill(B.heads, { M: aM, c: F.grey, a: a * on(.9, 1.2) });
+      const mk = on(1, 1.8); gl.lines(B.marksTL, { M: mv(at(.9), 0, sky.tl), c: F.grey, a: a, w: 1.4, d: [0, mk] }); gl.fill(B.disc, { M: mv(at(.9), -5.77, 2.74 + sky.tl, .07), c: F.grey, a: a * mk });
+      gl.lines(B.marksTR, { M: mv(at(.7), 0, sky.tr), c: F.grey, a: a, w: 1.4, d: [0, mk] }); gl.fill(B.headTR, { M: mv(at(.7), 0, sky.tr), c: F.grey, a: a * mk });
+      if (!fin && !this.tall) gl.lines(B.marksBL, { M: mv(at(.9), po * .9, -po * 1.6), c: F.grey, a: a, w: 1.4, d: [0, mk] }); if (!fin && !this.tall) gl.lines(B.marksBR, { M: at(.9), c: F.grey, a: a, w: 1.4, d: [0, mk] });
+      gl.lines(B.dash, { M: at(1.6), c: F.grey, a: a * mk, w: 1.4 }); gl.lines(B.tick, { M: mv(at(1), 0, sky.field), c: F.cyan, a: a * .8, w: 1.2, d: [0, mk] });
       B.sq.forEach((b, i) => gl.fill(b, { M: mv(at(.6), -po * .6, 0), c: [F.peri, F.cyan, F.mint][i], a: a * mk * (.55 + .45 * Math.sin(this.t * 2 - i)) }));
-      const qk = on(1.05, 1.75), qm = mv(mv(at(1.1), -1.06 * po, (this.skyY - 2.41 * 1.3) * po, 1 + po * .3), B.quarterAt[0], B.quarterAt[1], .68 * qk, (1 - qk) * -3 + Math.sin(this.t * .3) * .05 - this.mx * .08); gl.fill(B.quarter, { M: qm, c: mix3(PINK, F.pink, .4), a });
+      const qk = on(1.05, 1.75), qm = mv(mv(at(1.1), sky.gx, sky.gy, sky.gs), B.quarterAt[0], B.quarterAt[1], .68 * qk, (1 - qk) * -3 + Math.sin(this.t * .3) * .05 - this.mx * .08); gl.fill(B.quarter, { M: qm, c: mix3(PINK, F.pink, .4), a });
     }
 
     // letters: fills into the depth buffer first, then every outline tested against them
@@ -195,12 +209,12 @@ export class Film {
     if (d > .12) { // the light at the end, which becomes the next page
       const p = path(zEnd), r = mix(.0, 1.1, sm(seg(d, .12, .5))) + 21 * Math.max(1, this.asp / 1.7) * inn(seg(d, .84, 1));
       gl.fill(B.disc, { M: M4.trs(Gx + p[0], Gy + p[1], zEnd, 0, 0, 0, r), c: I.bg });
-      const q = gl.project(Gx + p[0], Gy + p[1], zEnd); this.skin = inside(q[0], q[1], r / (cam - zEnd) / Math.tan(fov / 2) * gl.h / 2, I);
+      const q = gl.project(Gx + p[0], Gy + p[1], zEnd); this.skin = inside(q[0], q[1], r / (cam - zEnd) / Math.tan(fov / 2) * this.H / 2, I);
     }
   }
 
   spotCube(F, r) { // the cube again, sitting beside the questions
-    const { gl, B } = this, u = 10 / gl.h, X = (r.left + r.width / 2 - gl.w / 2) * u, Y = (gl.h / 2 - r.top - r.height / 2) * u, s = Math.min(r.width, r.height * .9) * u * .27, tw = .1 + clamp(this.vel * .05, -.2, .2);
+    const { gl, B } = this, u = 10 / this.H, X = (r.left + r.width / 2 - gl.w / 2) * u, Y = (this.H / 2 - r.top - r.height / 2) * u, s = Math.min(r.width, r.height * .9) * u * .27, tw = .1 + clamp(this.vel * .05, -.2, .2);
     for (let L = 13; L >= 0; L--) gl.lines(B.cube, { M: M4.trs(X - .4 + L * .07, Y + .4 - L * .07, 0, .6155 + this.my * .4, this.t * .35 - this.mx * .7 - L * tw, 0, s * (1 - L * .008)), c: mix3(F.bg, mix3(F.amber, F.pink, L / 13), 1 - L * .055), w: L ? 1.25 : 1.9 });
   }
 
@@ -212,18 +226,22 @@ export class Film {
     for (let i = 0; i < n; i++) {
       const f = ((i + this.t * .22 + burst * 9) % n) / n, r = R * mix(1 - (i % 9 + 1) * .075, .12 * Math.exp(f * 4.4), sm(seg(y, S.m2[0] - .15, S.m2[0] + .25))), a0 = burst <= 0 ? (i < 9 ? .8 * out(m1) * (1 - i * .1) : 0) : 1;
       const a = a0 * Math.min(1, f * 6 + (burst <= 0 ? 1 : 0)) * out3, c = burst <= 0 ? mix3(F.bg, F.hexB, .55) : ramp(ping(i / 5), F);
-      gl.lines(B.hex, { M: M4.trs(mix(0, W * .5, m3), mix(cy, -5.2, m3), 0, 0, 0, burst > 0 ? f * .25 * go : 0, r * mix(1, 1.15, m3)), c: mix3(c, F.bg, m3 * .58), a, w: mix(1.1, 1.8, f), d: [0, out(m1)] });
+      gl.lines(B.hex, { M: M4.trs(mix(0, W * .5, m3), mix(cy, -5.2, m3), 0, 0, 0, burst > 0 ? f * .25 * go : 0, r * mix(1, 1.15, m3)), c: mix3(c, F.bg, m3 * (this.tall ? .78 : .58)), a, w: mix(1.1, 1.8, f), d: [0, out(m1)] });
     }
   }
 
   cube(F, y) {
     const { gl, B, W, port: p } = this, wipe = seg(y, ...S.hex), c2 = seg(y, S.c2[0] - .05, S.c2[0] + .45), c3 = seg(y, S.c3[0], S.c3[0] + .5), bye = seg(y, S.dawn[0], S.dawn[0] + .5);
-    const sq = io(c2) * (1 - io(c3)), X = mix(W * .25 - sq * .35, 0, p), Y = mix(-.1 - sq * .2 - this.short * .3, 2.25 + .3 * io(c3), p), s = mix(Math.min(1.85, W * .112), .8 - .12 * io(c3), p) * mix(.35, 1, out(wipe)) * (1 - inn(bye)) * (1 - sq * .1);
-    if (wipe < 1) { gl.fill(B.hexFill, { M: M4.trs(X, Y, 0, 0, 0, 0, inn(wipe) * (W * .8 + 9) + .01), c: F.bg }); gl.bg = F.bg; const u = gl.h / 10; this.skin = inside(gl.w / 2 + X * u, gl.h / 2 - Y * u, inn(wipe) * (W * .8 + 9) * .92 * u, F); }
+    const sq = io(c2) * (1 - io(c3)), grow = mix(.35, 1, out(wipe)) * (1 - inn(bye)); let X, Y, s, pt0 = .075 * mix(1, .6, p);
+    if (this.tall) { // as large as the space over the words allows: closed, then opened out, then closed with a longer trail
+      const S3 = ['c1', 'c2', 'c3'].map(n => this.slot(n)), q2 = io(c2), q3 = io(c3), by = (a, b, c) => mix(mix(a, b, q2), c, q3), at = k => by(...S3.map(o => o[k])), s0 = Math.min((at('h') - .25) / by(4.05, 5, 4.6), W * .9 / by(3.6, 4.6, 4.1));
+      X = -s0 * by(.31, 0, .5); Y = at('m') + s0 * by(.31, -.16, .5); s = s0 * grow; pt0 = .056 * s0;
+    } else { X = mix(W * .25 - sq * .35, 0, p); Y = mix(-.1 - sq * .2 - this.short * .3, 2.25 + .3 * io(c3), p); s = mix(Math.min(1.85, W * .112), .8 - .12 * io(c3), p) * grow * (1 - sq * .1); }
+    if (wipe < 1) { gl.fill(B.hexFill, { M: M4.trs(X, Y, 0, 0, 0, 0, inn(wipe) * (W * .8 + 9) + .01), c: F.bg }); gl.bg = F.bg; const u = this.H / 10; this.skin = inside(gl.w / 2 + X * u, this.H / 2 - Y * u, inn(wipe) * (W * .8 + 9) * .92 * u, F); }
     if (s <= .01) return;
     const open = io(c2) * (1 - io(c3)), iso = Math.PI / 4, spin = (1 - open);
     this.cubeA += this.dt * .55 * spin; const target = Math.round((this.cubeA - iso) / (TAU / 4)) * (TAU / 4) + iso; const ang = mix(this.cubeA, target, io(c2) * (1 - c3)); if (open > .98) this.cubeA = target;
-    const rx = .6155 + (this.my * .18 - .0) * (1 - open * .8), Ls = 11, tw = mix(.11, .0, open) + io(c3) * .05, pt = mix(.075, .04, open) * mix(1, .6, p);
+    const rx = .6155 + (this.my * .18 - .0) * (1 - open * .8), Ls = 11, tw = mix(.11, .0, open) + io(c3) * .05, pt = pt0 * mix(1, .533, open);
     const face = -Math.atan2(X, 16) * .5 * io(c2); const mat = (L, z = 0) => { const an = ang + face - L * tw - this.mx * .12; return M4.trs(X + L * pt * (1 + c3 * .8), Y - L * pt * (1 + c3 * .8), -L * .02, rx - L * .012 * (1 - open), an, 0, s * (1 - L * .008)); };
     if (open < 1) for (let L = Ls; L >= 0; L--) gl.lines(B.cube, { M: mat(L), c: mix3(F.bg, c3 > 0 ? mix3(F.amber, ramp(L / Ls, F), c3) : F.amber, (1 - L * .07) * (1 - open)), w: L ? 1.25 : 1.9, a: 1 - open * .999, d: [0, out(seg(y, S.hex[0], S.hex[0] + .6))] });
     if (open > 0.001) {
@@ -243,14 +261,15 @@ export class Film {
   }
 
   day(F, y, h) {
-    const { gl, B, W, port: p } = this, inK = io(seg(y, S.dawn[0] + .15, S.dawn[1])), outK = seg(y, S.dusk[0] + .05, S.dusk[1]), sx = W / mix(9.6, 5.4, p), hx = mix(-.5, .1, p), amp = mix(mix(2.75, 2.1, this.short), 1.75, p), cy = mix(mix(.25, .75, this.short), .75, p);
+    const { gl, B, W, port: p } = this, inK = io(seg(y, S.dawn[0] + .15, S.dawn[1])), outK = seg(y, S.dusk[0] + .05, S.dusk[1]), sx = W / mix(9.6, 5.4, p), hx = mix(-.5, .1, p); let amp = mix(mix(2.75, 2.1, this.short), 1.75, p), cy = mix(mix(.25, .75, this.short), .75, p), size0 = Math.min(W * mix(.6, .74, p) / 3.76, mix(3.3, 2.7, this.short)), floor = null;
+    if (this.tall) { const o = this.slot('day'); size0 = Math.min(size0, o.h * .3); floor = o.b + .4; const low = floor + size0 + .3; amp = Math.max(.2, (o.t - low) / 2 - .42); cy = (o.t + low) / 2; } // the sun gets its own sky, with the clock standing under it
     const hv = Math.abs(h - this.lastH) / Math.max(this.dt, .008); this.hVel += (Math.min(hv, 14) - this.hVel) * .14; this.lastH = h;
     const night = 1 - sm(seg(lum(F.bg), .02, .2)), tt = v => (v - B.H0) / (B.H1 - B.H0), A = [h, sx, amp * mix(.05, 1, inK) * (1 - outK * .9), hx * 1], U = [cy, .1, 0, 0];
     const al = inK * (1 - outK), edge = W / sx;
     gl.lines(B.dayField, { mode: 2, A, B: U, time: this.t, c: mix3(F.ink, F.cyan, night * .85), a: al * mix(.26, .5, night), w: 1.05, cap: 0 });
     // the clock. Echo layers show the moments just gone by.
     const fmt = v => { const m = Math.round(v * 60) % 1440, H = Math.floor(m / 60) % 12 || 12; return H + ':' + String(m % 60).padStart(2, '0'); }, ap = v => (Math.round(v * 60) % 1440) < 720 ? 'AM' : 'PM';
-    const size = Math.min(W * mix(.6, .74, p) / 3.76, mix(3.3, 2.7, this.short)) * mix(.8, 1, inK), lag = this.hVel * .012, base = cy - size * .5, tw = [...fmt(h)].reduce((s, c) => s + (c === ':' ? .4 : .84), 0) * size, ca = seg(inK, .55, 1) * (1 - seg(outK, 0, .4));
+    const size = size0 * mix(.8, 1, inK), lag = this.hVel * .012, base = floor ?? cy - size * .5, tw = [...fmt(h)].reduce((s, c) => s + (c === ':' ? .4 : .84), 0) * size, ca = seg(inK, .55, 1) * (1 - seg(outK, 0, .4));
     if (ca > 0) {
       const o = { N: 7, pitch: .062 * mix(1, .5, p), F, face: F.ink, col: L => ramp((L - 1) / 6, F), a: ca, w: 1.45 };
       const x0 = -(tw + size * .66) / 2; this.stack(fmt(h), x0, base, size, { ...o, align: 'l', at: L => fmt(Math.max(0, h - L * lag)) });
@@ -258,16 +277,16 @@ export class Film {
     }
     gl.lines(B.day, { mode: 2, A, B: [cy, 0, 0, 0], c: mix3(F.bg, F.ink, .6), a: al, w: 1.4, cap: 0, d: [tt(h), 1] });
     gl.lines(B.day, { mode: 2, A, B: [cy, 0, 0, 0], c: mix3(F.cyan, F.ink, F === DARK ? 0 : .0), a: al, w: 4, cap: 0, d: [0, tt(h)] });
-    const ax0 = -(tw + size * .66) / 2 + tw - .25, onAP = (x, yy) => x > ax0 && x < ax0 + size + .5 && yy > base + size * .55 && yy < base + size * 1.2; const Y = v => cy + Math.cos(TAU * (v - 12.25) / 24) * A[2], X = v => (v - h) * sx + hx; // stop markers
+    const ax0 = -(tw + size * .66) / 2 + tw - .25, onAP = (x, yy) => floor === null && x > ax0 && x < ax0 + size + .5 && yy > base + size * .55 && yy < base + size * 1.2; const Y = v => cy + Math.cos(TAU * (v - 12.25) / 24) * A[2], X = v => (v - h) * sx + hx; // stop markers
     STOPS.forEach((v, i) => { const x = X(v), yy = Y(v); if (Math.abs(x) > W * .62 || onAP(x, yy)) return; const past = v <= h + .01, r = .055; gl.fill(B.disc, { M: M4.trs(x, yy, 0, 0, 0, 0, r * 1.9), c: F.bg, a: al }); gl.fill(B.disc, { M: M4.trs(x, yy, 0, 0, 0, 0, r), c: past ? F.cyan : F.ink, a: al }); this.labels['stop' + i] = [...gl.project(x, yy, 0), al > .6 && Math.abs(v - h) > .75 && x > -W * .3 && x < W * .46 ? 1 : 0]; });
-    const sun = mix3(F.pink, F.ink, night), r = mix(.34, .24, p) * Math.min(1, inK * 2) * (1 - outK), X0 = hx, Y0 = mix(mix(-.15, 2.25, p) * 0 + Y(h), Y(h), inK);
+    const sun = mix3(F.pink, F.ink, night), r = mix(.34, .22, p) * Math.min(1, inK * 2) * (1 - outK), X0 = hx, Y0 = mix(mix(-.15, 2.25, p) * 0 + Y(h), Y(h), inK);
     for (let L = 5; L >= 1; L--) gl.lines(B.ring, { M: M4.trs(X0, Y0, 0, 0, 0, 0, r * (1 + ((L + this.t * .5) % 5) * .42)), c: sun, a: al * (1 - ((L + this.t * .5) % 5) / 5) * .8, w: 1.3 });
     gl.fill(B.disc, { M: M4.trs(X0, Y0, 0, 0, 0, 0, r * 1.18), c: F.bg }); gl.fill(B.disc, { M: M4.trs(X0, Y0, 0, 0, 0, 0, r), c: sun });
   }
 
   judge(F, y) {
-    const { gl, B, W, port: p } = this, u = seg(y, S.judge[0] - .05, S.judge[1] - .35) * 4.4, R0 = mix(2.75, Math.min(W * .335, 1.75), p), cy = mix(-.35 - this.short * .25, gl.h < 700 ? 1.12 : 1.35, p), ex = inn(seg(y, ...S.pink)), far = Math.hypot(W / 2, 5 + Math.abs(cy)) * 1.15, R = mix(R0, far, ex), sp = io(seg(y, ...S.split)), snap = io(seg(u, 3.9, 4.4)), enter = out(seg(y, S.judge[0] - .1, S.judge[0] + .2));
-    const u10 = gl.h / 10, away = sp * (W * .75 + 5) * .7071; if (ex > 0) this.skin = (px, py) => { const dx = px / u10 - W / 2, dy = 5 - py / u10 - cy; return Math.abs(dx) > away && Math.abs(dy) > away && Math.hypot(Math.abs(dx) - away, Math.abs(dy) - away) < R ? ON_PINK : null; };
+    const { gl, B, W, port: p } = this, u = seg(y, S.judge[0] - .05, S.judge[1] - .35) * 4.4, js = this.tall && this.slot('judge'), R0 = js ? Math.min(js.h / 2, W / 2 - .1) - .5 : mix(2.75, Math.min(W * .335, 1.75), p), cy = js ? js.m : mix(-.35 - this.short * .25, 1.35, p), ex = inn(seg(y, ...S.pink)), far = Math.hypot(W / 2, 5 + Math.abs(cy)) * 1.15, R = mix(R0, far, ex), sp = io(seg(y, ...S.split)), snap = io(seg(u, 3.9, 4.4)), enter = out(seg(y, S.judge[0] - .1, S.judge[0] + .2));
+    const u10 = this.H / 10, away = sp * (W * .75 + 5) * .7071; if (ex > 0) this.skin = (px, py) => { const dx = px / u10 - W / 2, dy = 5 - py / u10 - cy; return Math.abs(dx) > away && Math.abs(dy) > away && Math.hypot(Math.abs(dx) - away, Math.abs(dy) - away) < R ? ON_PINK : null; };
     const gap = mix(mix(.17, .1, p), 0, snap), ln = 1 - ex; // axes first, exactly like the art
     if (ln > 0 && sp === 0) { const g = R0 + mix(1.2 - this.short * .5, .3, p), s = [[1, 0], [0, 1], [-1, 0], [0, -1]]; s.forEach(([a, b], i) => { const an = Math.atan2(b, a), len = g * out(seg(enter * 1.6 - i * .15, 0, 1)); gl.lines(B.seg, { M: M4.trs(0, cy, 0, 0, 0, an, len, 1), c: F.grey, w: 1.5, a: ln }); gl.fill(B.arrow, { M: M4.trs(a * (len + .12), b * (len + .12) + cy, 0, 0, 0, an, .24, .2), c: F.grey, a: ln }); }); }
     for (let i = 3; i >= 0; i--) {
@@ -275,9 +294,9 @@ export class Film {
       const M = M4.trs(dx * of, cy + dy * of, 0, 0, 0, an, r);
       if (ex < 1 && i) gl.lines(B.seg, { M: M4.trs(dx * of, cy + dy * of, 0, 0, 0, an, r, 1), c: F.bg, w: 2, a: 1 - snap });
       gl.fill(B.quarter, { M, c: PINK });
-      if (snap < 1) { const sz = mix(.95, .52, p), tx = Math.cos(an + TAU / 8) * (r * .6 + of), ty = Math.sin(an + TAU / 8) * (r * .6 + of) + cy; this.stack('25', tx, ty - sz / 2, sz, { N: 0, pitch: 0, F, face: BLACK, a: seg(q, .5, 1) * (1 - snap), slot: c => c === '2' ? .8 : .8 }); }
+      if (snap < 1) { const sz = js ? R0 * .33 : mix(.95, .52, p), tx = Math.cos(an + TAU / 8) * (r * .6 + of), ty = Math.sin(an + TAU / 8) * (r * .6 + of) + cy; this.stack('25', tx, ty - sz / 2, sz, { N: 0, pitch: 0, F, face: BLACK, a: seg(q, .5, 1) * (1 - snap), slot: c => c === '2' ? .8 : .8 }); }
     }
-    if (snap > 0 && ex < .6) { const z = mix(1.5, .82, p) * back(snap) * (1 + ex); this.stack('100', 0, cy - z / 2, z, { N: 0, pitch: 0, F, face: BLACK, a: snap * (1 - seg(ex, .1, .5)), slot: c => c === '1' ? .58 : .9 }); }
+    if (snap > 0 && ex < .6) { const z = (js ? R0 * .5 : mix(1.5, .82, p)) * back(snap) * (1 + ex); this.stack('100', 0, cy - z / 2, z, { N: 0, pitch: 0, F, face: BLACK, a: snap * (1 - seg(ex, .1, .5)), slot: c => c === '1' ? .58 : .9 }); }
   }
 
   prizes(F, y) {
@@ -286,6 +305,13 @@ export class Film {
     [['1', 34], ['2', 12], ['3', 6], ['wave', 30]].forEach(([g, N], i) => {
       const a = i ? P[i] : S.split[0] + .1, b = P[i + 1], e = i ? io(seg(y, a - .12, a + .2)) : +(y > S.split[0]) /* the 1 is already standing behind the pink when it opens */, x = io(seg(y, b - .12, b + .2)); if (e <= 0 || x >= 1) return;
       const oy = (e - 1) * 9.5 + x * 9.5, n = N * out(seg(y, a + .02, a + .42));
+      if (this.tall) { // same step between outlines for every prize, so the depths still compare; the run is kept inside the space above the words
+        const o = this.slot('p' + (i + 1)), o1 = this.slot('p1'), py = Math.min(.036, o1.h * .3 / 44), run = N * py * 1.3;
+        if (g !== 'wave') { const z = Math.min(o.h - run - .3, (o1.h - 44 * py - .3) * 1.3, W * .8), px = Math.min(py * 1.7, W * .4 / 44); return this.stack(g, -N * px / 2, o.m + (z + run) / 2 - z + oy, z, { N: n, pitch: py, px, F, face: F.ink, col: L => ramp(ping((L - 1) / Math.max(5, Math.min(N, 16))), F), w: 1.4 }); }
+        const q = Math.min((o.h - .3) / 3.2, 1.7), wy = .042 * q; let ax = 0, ay = 0; const at = [[0, 0]]; for (let L = 1; L <= 30; L++) { const s = this.shear(L); ax += s[0] * wy * .35; ay += (-1 - (s[1] + 1) * .3) * wy; at.push([ax, ay]); }
+        for (let L = 0; L < 30; L++) gl.lines(B.wave, { M: M4.trs(at[L][0] - wy * 5, o.m + .63 * q + oy + at[L][1], 0), mode: 3, A: [W * .4 * seg(n, L * .5, L * .5 + 8), .95 * q, 0, 0], B: [L, 0, 0, 0], time: this.t, c: L ? ramp(L / 29, F) : F.ink, w: L ? 1.35 : 2.6, cap: 0 });
+        return;
+      }
       if (g !== 'wave') return this.stack(g, X, cy - sz / 2 + oy, sz, { N: n, pitch, F, face: F.ink, col: L => ramp(ping((L - 1) / Math.max(5, Math.min(N, 16))), F), w: 1.4 });
       const ww = mix(W * .185, W * .42, p), py = mix(.082, .042, p); let ax = 0, ay = 0; const pos = [[0, 0]]; for (let L = 1; L <= 30; L++) { const s = this.shear(L); ax += s[0] * py * .35; ay += (-1 - (s[1] + 1) * .3) * py; pos.push([ax, ay]); }
       for (let L = 0; L < 30; L++) gl.lines(B.wave, { M: M4.trs(mix(-W * .265, 0, p) + pos[L][0] - py * 5, cy + oy + mix(1.25, .7, p) + pos[L][1], 0), mode: 3, A: [ww * seg(n, L * .5, L * .5 + 8), mix(1.9, .95, p), 0, 0], B: [L, 0, 0, 0], time: this.t, c: L ? ramp(L / 29, F) : F.ink, w: L ? 1.35 : 2.6, cap: 0 });
@@ -293,7 +319,7 @@ export class Film {
   }
 
   perks(F, y) {
-    const { gl, B, W, port: p } = this, e = io(seg(y, S.perks[0] - .3, S.perks[0] + .35)), r = seg(y, S.perks[0] + .05, S.perks[0] + .75), s = mix(Math.min(.4, W * .0225), Math.min(W * .92 / 25, .19), p), X = mix(W * .47 - 12.5 * s, 0, p), Y = mix(.25 - this.short * .4, 3.72 - 7 * s, p);
+    const { gl, B, W, port: p } = this, e = io(seg(y, S.perks[0] - .3, S.perks[0] + .35)), r = seg(y, S.perks[0] + .05, S.perks[0] + .75), ps = this.tall && this.slot('perks'), pad = (this.padX || 18) * 10 / this.H, s = ps ? Math.min((W - 2 * pad) / 24.82, (ps.h - .1) / 14.4) : mix(Math.min(.4, W * .0225), Math.min(W * .92 / 25, .19), p), X = ps ? -W / 2 + pad + 12.41 * s : mix(W * .47 - 12.5 * s, 0, p), Y = ps ? ps.m : mix(.25 - this.short * .4, 3.72 - 7 * s, p);
     const M = M4.trs(X, Y - (1 - e) * 3.5, (1 - e) * -4, (1 - e) * -1.15, 0, (1 - e) * .25, s), head = r * 1.08 - .04, sweep = [head, 3.2 * (r < 1 ? 1 : 0), 900, 0], t = n => (n - .5) / 349;
     this.grid = { s, X, Y }; const o = { M, mode: 4, A: sweep, w: 1.15 }, lim = head;
     gl.lines(B.cells, { ...o, c: mix3(F.bg, F.grid, .75), a: e, d: [-1, 2] });
@@ -301,5 +327,5 @@ export class Film {
     for (const [a, b, c] of tiers) { if (lim < a) continue; gl.fill(B.cellFill, { M, mode: 4, A: sweep, c, d: [a, Math.min(b, lim)], a: e }); }
     if (r >= 1) { this.regS = (this.regS ?? this.reg) + (this.reg - (this.regS ?? this.reg)) * .35; const n = this.reg - 1, cx = X + (n % 25 - 12) * s, cy = Y + (6.5 - Math.floor(n / 25)) * s, c = F.ink, k = s * (1.55 + .12 * Math.sin(this.t * 3)); for (let L = 4; L >= 1; L--) { const q = L * .055 * mix(1, .5, p); gl.fill(B.box, { M: M4.trs(cx - k / 2 + q, cy - k / 2 - q, 0, 0, 0, 0, k), c: F.bg }); [[0, 0, 0], [k, 0, TAU / 4], [0, k, 0], [0, 0, TAU / 4]].forEach(([a, b, an]) => gl.lines(B.seg, { M: M4.trs(cx - k / 2 + q + a, cy - k / 2 - q + b, 0, 0, 0, an, k), c: ramp((L - 1) / 3, F), w: 1.4 })); } gl.fill(B.box, { M: M4.trs(cx - k / 2, cy - k / 2, 0, 0, 0, 0, k), c }); }
   }
-  cellAt(px, py) { if (!this.grid) return 0; const { s, X, Y } = this.grid, x = (px / this.gl.w * 2 - 1) * this.W / 2, y = (1 - py / this.gl.h * 2) * 5, c = Math.floor((x - X) / s + 12.5), r = Math.floor(7 - (y - Y) / s); return c >= 0 && c < 25 && r >= 0 && r < 14 ? r * 25 + c + 1 : 0; }
+  cellAt(px, py) { if (!this.grid) return 0; const { s, X, Y } = this.grid, x = (px / this.gl.w * 2 - 1) * this.W / 2, y = (1 - py / this.H * 2) * 5, c = Math.floor((x - X) / s + 12.5), r = Math.floor(7 - (y - Y) / s); return c >= 0 && c < 25 && r >= 0 && r < 14 ? r * 25 + c + 1 : 0; }
 }
