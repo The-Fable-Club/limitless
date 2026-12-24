@@ -53,6 +53,11 @@ nav a::after{content:"";position:absolute;left:0;right:0;bottom:6px;height:2px;b
 .burger{display:none}.burger span{grid-area:1/1;width:24px;height:2.5px;background:currentColor;transition:.35s var(--ease)}.burger span:first-child{translate:0 -4px}.burger span:last-child{translate:0 4px}
 .burger[aria-expanded=true] span:first-child{translate:0;rotate:45deg}.burger[aria-expanded=true] span:last-child{translate:0;rotate:-45deg}
 
+/* opening: nothing but the ground until the film is ready, then the art draws itself, then the words arrive */
+.boot .bar,.boot main{visibility:hidden}.boot *,.boot ::before,.boot ::after{transition:none!important}
+.bar{transition:color .3s,opacity .7s}.p-hero .hero-foot>*{transition:opacity .6s,translate .9s var(--ease)}.p-hero .hero-foot>:nth-child(2){transition-delay:.09s}.p-hero .hero-foot>:nth-child(3){transition-delay:.18s}
+.hold .bar{opacity:0}.hold .p-hero .hero-foot>*{opacity:0;translate:0 24px}
+
 /* base flow: every panel is an ordinary readable section. The film mode below pins and stacks them. */
 .panel{position:relative;padding:12vh var(--pad);display:flex;flex-direction:column;gap:1.4rem}
 .p-hero{min-height:100svh;justify-content:flex-end;padding-bottom:28px}

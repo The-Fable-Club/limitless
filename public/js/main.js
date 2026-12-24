@@ -52,7 +52,8 @@ function setReg(n) {
 const canvas = $('#film'), stage = $('#stage'), pin = $('.pin'), finale = $('#finale'); let film = null, lenis = null, vh = innerHeight, dpr = 1;
 try { film = new Film(canvas); } catch (e) { console.warn('Film unavailable, showing the still page.', e); canvas.remove(); }
 const mode = () => root.dataset.mode === 'light' ? 1 : 0; if (film) film.pol = mode();
-const moving = film && !calm; root.classList.toggle('film', !!moving); root.classList.toggle('still', !!film && !moving);
+const moving = film && !calm; if (moving) root.classList.add('boot', 'hold'); else root.classList.remove('boot'); // see "opening" in style.css
+root.classList.toggle('film', !!moving); root.classList.toggle('still', !!film && !moving);
 
 let probe = document.createElement('div'); probe.style.cssText = 'position:fixed;top:0;height:100svh;width:0;visibility:hidden'; document.body.append(probe);
 let lastW = 0, lastH = 0, maxDpr = Math.min(devicePixelRatio || 1, 2);
@@ -94,7 +95,7 @@ function direct(y) { // everything in the document that follows the film
   if (cur !== lastNav) { nav.forEach(a => a.getAttribute('href') === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')); lastNav = cur; }
 }
 
-let prev = 0, slow = 0, frames = 0, sm = null, drawn = false;
+let prev = 0, slow = 0, frames = 0, sm = null, drawn = false, boot = true, held = true;
 function tick(now) {
   requestAnimationFrame(tick); const raw = (now - prev) / 1000; prev = now; const dt = Math.min(.05, Math.max(.001, raw)); lenis?.raf(now); film.dt = dt;
   const target = scrollY / vh; if (sm === null) sm = target; const before = sm; sm = lenis || Math.abs(target - sm) > 3 ? target : sm + (target - sm) * (1 - Math.exp(-dt * 13));
@@ -104,6 +105,9 @@ function tick(now) {
   if (document.hidden) return; film.introT += dt;
   const busyNow = film.over < 1.05 || film.fin > -1 || film.spot; if (busyNow || !drawn) { film.frame(now, dt); drawn = !busyNow; }
   direct(film.y);
+  // every panel has to settle into place unseen before transitions are allowed, or they all fade out over the hero at once
+  if (boot) { boot = false; void document.body.offsetWidth; requestAnimationFrame(() => root.classList.remove('boot')); }
+  if (held && (film.introT > 1.3 || scrollY > 40)) { held = false; root.classList.remove('hold'); }
   // step resolution down on machines that cannot keep up
   if (film.introT > 1 && raw < .2) { frames++; if (raw > .0225) slow++; if (frames >= 50) { if (slow > 32 && dpr > .8) { maxDpr = Math.max(.8, dpr * .8); resize(true); } frames = slow = 0; } }
 }
@@ -167,7 +171,7 @@ if (moving) {
   resize(true); addEventListener('resize', () => resize()); const id = location.hash.slice(1);
   if (id && document.getElementById(id) && id !== 'top') { film.introT = 99; requestAnimationFrame(() => { scrollTo({ top: topOf(id), behavior: 'instant' }); sm = null; }); }
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
-  (document.fonts?.ready || Promise.resolve()).then(() => requestAnimationFrame(t => { measure(); prev = t; tick(t); }));
+  Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]).then(() => requestAnimationFrame(t => { measure(); prev = t; tick(t); }));
 } else if (film) { resize(true); addEventListener('resize', () => resize()); $$('.stop,.quads li').forEach(e => e.classList.add('on')); }
 if (!moving) { const head = () => { const s = scrollY > innerHeight * .35; $('.bar').classList.toggle('solid', s); root.classList.toggle('scrolled', s); }; addEventListener('scroll', head, { passive: true }); head(); }
 window.__film = film;

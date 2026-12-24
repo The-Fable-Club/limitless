@@ -7,15 +7,24 @@
 <meta name="description" content="A 24-hour, offline, open innovation AI hackathon at Kamaraj Auditorium, VIT Chennai. 7 and 8 January 2027. Teams of 2 to 4, students from any college. Register by 1 January.">
 <link rel="canonical" href="https://limitless.thefableclub.com/">
 <meta name="theme-color" content="#050506">
+<meta name="color-scheme" content="dark">
 <meta property="og:type" content="website"><meta property="og:title" content="Limitless: bound by concept, unbound by imagination">
 <meta property="og:description" content="24-hour offline AI hackathon. Kamaraj Auditorium, VIT Chennai. 7 and 8 January 2027.">
 <meta property="og:url" content="https://limitless.thefableclub.com/"><meta property="og:image" content="https://limitless.thefableclub.com/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/stix.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/film.js">
+<link rel="modulepreload" href="js/gl.js">
+<link rel="modulepreload" href="js/art.js">
+<link rel="modulepreload" href="js/glyphs.js">
+<link rel="modulepreload" href="js/content.js">
+<link rel="modulepreload" href="js/lenis.js">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Hackathon","name":"Limitless","description":"A 24-hour, offline, open innovation AI hackathon.","startDate":"2027-01-07T08:00:00+05:30","endDate":"2027-01-08T16:30:00+05:30","eventAttendanceMode":"https://schema.org/OfflineEventAttendanceMode","eventStatus":"https://schema.org/EventScheduled","url":"https://limitless.thefableclub.com/","image":"https://limitless.thefableclub.com/assets/og.png","location":{"@type":"Place","name":"Kamaraj Auditorium, VIT Chennai","address":{"@type":"PostalAddress","addressLocality":"Chennai","addressRegion":"Tamil Nadu","addressCountry":"IN"}},"organizer":{"@type":"Organization","name":"The Fable Club, VIT Chennai","url":"https://thefableclub.com"},"offers":{"@type":"Offer","price":"100","priceCurrency":"INR","validFrom":"2026-12-20T00:00:00+05:30","validThrough":"2027-01-01T23:59:59+05:30","url":"https://eventhubcc.vit.ac.in/EventHub/"}}</script>
-<script>try{var m=localStorage.getItem('limitless-mode');if(m==='light')document.documentElement.dataset.mode=document.documentElement.dataset.pol='light'}catch(e){}</script>
+<script>/* keep the page dark until the film is ready; if it never is, show the plain page */document.documentElement.classList.add('boot');setTimeout(function(){document.documentElement.classList.remove('boot')},6000);try{var m=localStorage.getItem('limitless-mode');if(m==='light')document.documentElement.dataset.mode=document.documentElement.dataset.pol='light'}catch(e){}</script>
 </head>
 <body>
 <a class="skip" href="#join">Skip to registration</a>
@@ -233,6 +242,6 @@
 </main>
 <div class="shutter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <noscript><style>.stops:empty,.reg{display:none}</style></noscript>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js" onerror="document.documentElement.classList.remove('boot')"></script>
 </body>
 </html>
