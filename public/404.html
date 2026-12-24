@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="dark" data-pol="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found | Limitless</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.lost{min-height:100svh;display:flex;flex-direction:column;justify-content:center;gap:1.5rem;padding:80px var(--pad)}
+.num{position:relative;font:800 clamp(150px,34vw,460px)/.8 var(--grot);letter-spacing:-.05em;margin:0 0 .12em;user-select:none}
+.num span{display:block;color:var(--bg);-webkit-text-stroke:2px var(--c);paint-order:stroke fill}
+.num span:not(:last-child){position:absolute;left:0;top:0;translate:calc(var(--i)*.021em) calc(var(--i)*.021em)}
+.num span:last-child{position:relative;color:var(--ink);-webkit-text-stroke:0}
+.lost p{max-width:30em;font-size:20px}.go2{display:flex;flex-wrap:wrap;align-items:center;gap:22px 36px;margin-top:6px}
+</style>
+<script>try{if(localStorage.getItem('limitless-mode')==='light')document.documentElement.dataset.mode=document.documentElement.dataset.pol='light'}catch(e){}</script>
+</head>
+<body>
+<main class="lost">
+  <div class="num" aria-hidden="true"><span style="--i:6;--c:var(--pink)">404</span><span style="--i:5;--c:var(--pink)">404</span><span style="--i:4;--c:var(--lav)">404</span><span style="--i:3;--c:var(--lav)">404</span><span style="--i:2;--c:var(--peri)">404</span><span style="--i:1;--c:var(--cyan)">404</span><span>404</span></div>
+  <h1 class="big">This page is out of bounds.</h1>
+  <p>The link may be old or mistyped. Everything about Limitless is on the main page.</p>
+  <div class="go2"><a class="btn" href="/">Back to Limitless</a><a class="link" href="https://eventhubcc.vit.ac.in/EventHub/">Register on EventHub</a></div>
+</main>
+</body>
+</html>
