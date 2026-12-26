@@ -7,8 +7,8 @@ export const DAY = [
   [THU, '8:00 AM', 'Reporting and entry verification', 'Teams settle in until 9:00.'],
   [THU, '9:00 AM', 'Inauguration', 'Rules briefing and sponsor introductions.'],
   [THU, '11:00 AM', 'Hacking begins', 'The 24 hours start here.'],
-  [THU, '1:30 PM', 'Lunch break', 'Food is not provided, so bring your own.'],
-  [THU, '8:00 PM', 'Dinner break', ''],
+  [THU, '1:30 PM', 'Lunch break', 'Lunch is not provided, so bring your own.'],
+  [THU, '8:00 PM', 'Dinner break', 'Dinner is not provided.'],
   ['Overnight', '12:00 AM', 'Hacking continues', ''],
   [FRI, '7:00 AM', 'Breakfast break', ''],
   [FRI, '11:00 AM', 'Hacking ends', 'Submit your project. Judging round 1 and demos run until 1:00 PM.'],
@@ -42,9 +42,7 @@ const ring = (x, y, z, r, a = 0, b = 360) => { const p = []; for (let i = a; i <
 const can = (x, y, z, r, h) => { const p = [], q = []; for (let i = -45; i <= 135; i += 10) { p.push([x + r * Math.cos(i * Math.PI / 180), y + r * Math.sin(i * Math.PI / 180), z]); q.unshift([x + r * Math.cos(i * Math.PI / 180), y + r * Math.sin(i * Math.PI / 180), z + h]); } p.push([x + r * Math.cos(135 * Math.PI / 180), y + r * Math.sin(135 * Math.PI / 180), z]); q.unshift([x + r * Math.cos(135 * Math.PI / 180), y + r * Math.sin(135 * Math.PI / 180), z + h]); return [face(...p, ...q), ring(x, y, z + h, r)]; };
 export const KIT = [
   ['Laptop and charger', '', [...box(0, 0, 0, 62, 44, 4), face([4, 6, 4], [58, 6, 4], [58, 26, 4], [4, 26, 4]), face([22, 30, 4], [40, 30, 4], [40, 41, 4], [22, 41, 4]), face([0, 0, 4], [62, 0, 4], [62, -12, 44], [0, -12, 44]), face([4, -1.4, 8], [58, -1.4, 8], [58, -10.8, 40], [4, -10.8, 40])]],
-  ['Extension board', '', [...box(-6, 4, 0, 78, 24, 11), ...[8, 32, 56].flatMap(x => [ring(x, 16, 11, 8.5), ring(x - 3, 16, 11, 1.5), ring(x + 3, 16, 11, 1.5)])]],
   ['College ID', 'For entry verification.', [face([4, 20, 0], [48, 20, 0], [48, 20, 60], [4, 20, 60]), face([10, 20, 26], [28, 20, 26], [28, 20, 50], [10, 20, 50]), P([[10, 20, 17], [42, 20, 17]]), P([[10, 20, 9], [34, 20, 9]]), P([[34, 20, 46], [42, 20, 46]]), P([[34, 20, 38], [42, 20, 38]]), P([[22, 20, 60], [14, 20, 88], [38, 20, 88], [30, 20, 60]])]],
   ['Water bottle', '', [...can(26, 22, 0, 17, 58), ...can(26, 22, 58, 9, 8), ...can(26, 22, 66, 11, 10)]],
-  ['Project hardware', 'Anything your build needs.', [...box(0, 0, 0, 58, 46, 4), ...box(18, 12, 4, 22, 22, 7), ...[0, 1, 2, 3].flatMap(i => [P([[40, 15 + i * 5, 4], [47, 15 + i * 5, 4]]), P([[21 + i * 5, 34, 4], [21 + i * 5, 41, 4]])]), ring(7, 7, 4, 2.6), ring(51, 7, 4, 2.6), ring(7, 39, 4, 2.6)]],
-  ['Food', 'It is not provided. There are breaks for lunch, dinner and breakfast.', [...can(26, 22, 0, 23, 17), ...can(26, 22, 17, 23, 17), ...can(26, 22, 34, 23, 17), P([[2, 22, 40], [2, 22, 62], [26, 22, 74], [50, 22, 62], [50, 22, 40]])]],
+  ['Lunch and dinner', 'Not provided. Refreshments are on us.', [...can(26, 22, 0, 23, 17), ...can(26, 22, 17, 23, 17), ...can(26, 22, 34, 23, 17), P([[2, 22, 40], [2, 22, 62], [26, 22, 74], [50, 22, 62], [50, 22, 40]])]],
 ];

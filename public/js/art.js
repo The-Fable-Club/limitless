@@ -87,8 +87,8 @@ export function build(gl) {
 
   const wv = []; for (let i = 0; i < 220; i++) wv.push([i / 110 - 1, 0, 0, (i + 1) / 110 - 1, 0, 0, i / 220, (i + 1) / 220, 0]); B.wave = gl.lineBatch(wv);
 
-  // 350 registrations, 25 across, in order
-  const cl = [], cf = [], s = .82; for (let i = 0; i < 350; i++) { const x = i % 25 - 12.5 + (1 - s) / 2, y = 6 - Math.floor(i / 25) + (1 - s) / 2, t = i / 349; cl.push(...poly([[x, y], [x + s, y], [x + s, y + s], [x, y + s]], true, 0, () => t)); cf.push(...quad(x, y, s, s, t)); }
+  // 300 registrations, 25 across, in order
+  const cl = [], cf = [], s = .82; for (let i = 0; i < 300; i++) { const x = i % 25 - 12.5 + (1 - s) / 2, y = 5 - Math.floor(i / 25) + (1 - s) / 2, t = i / 299; cl.push(...poly([[x, y], [x + s, y], [x + s, y + s], [x, y + s]], true, 0, () => t)); cf.push(...quad(x, y, s, s, t)); }
   B.cells = gl.lineBatch(cl); B.cellFill = gl.fillBatch(cf);
   return B;
 }
